@@ -1,80 +1,67 @@
-# AST Layout Editor
+# CSS Layout Studio
 
-A React + TypeScript visual layout editor whose working document is **actual syntax trees**:
+Explore, customize, and learn CSS layouts in a live visual editor. Start with a ready-made example, switch between Flexbox and Grid, and see how your changes affect the page as you work.
 
-```text
-PresetSource
-├─ html: string
-├─ css: string
-└─ optional editor metadata
-        ↓
-EditorDocument
-├─ htmlAst: HAST Root
-├─ cssAst: CSS Tree StyleSheet
-├─ selectedNodeId
-└─ revision
-```
+## What you can do
 
-There is no `MarkupNode`, `LayoutItem`, `LayoutConfig`, or `StyleRule` working model.
+- **Explore layout examples** for apps, content pages, marketing sections, commerce, galleries, and more.
+- **Try Flexbox and CSS Grid** versions of layouts to compare different approaches.
+- **Select elements in the live preview** and inspect their layout properties.
+- **Adjust styles visually** with the inspector, or edit the HTML and CSS directly.
+- **Test different screen sizes** using the preview's device controls and resizable viewport where available.
+- **Copy your code or export a folder** to use the result in another project.
+- **Switch between light and dark themes** to suit your workspace.
 
-## Run
+## Get started
 
-```bash
-npm install
-npm run dev
-```
+You'll need [Node.js](https://nodejs.org/) and npm installed.
 
-Build:
+1. Download or clone this repository.
+2. Open a terminal in the project folder.
+3. Install dependencies and start the editor:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+4. Open the local URL printed in your terminal.
+
+## Using the editor
+
+1. **Choose an example.** Browse the layout library and open a design you want to explore.
+2. **Pick an approach.** Where available, switch between the Flexbox and Grid implementations.
+3. **Select an element.** Click a region of the live preview or choose it from the document outline.
+4. **Experiment with the layout.** Use the inspector to change supported properties and see the preview update.
+5. **Edit the source when you need more control.** Open the HTML or CSS source editor to make changes directly.
+6. **Check responsiveness.** Use the available viewport presets or resize the preview to see how the layout behaves at different widths.
+7. **Take your work with you.** Use **Copy code** or **Export folder** in the editor's header.
+
+Changes to the preview are reflected as you edit. If a particular CSS rule is not available in the visual inspector, you can still edit it in the CSS source editor.
+
+## Learn by experimenting
+
+Not sure where to begin? Open a simple layout and try changing the number of Grid columns, the spacing between items, or the Flexbox alignment. Watch the live preview to understand how each setting changes the arrangement.
+
+You can also compare Flexbox and Grid versions of the same example to see different ways to build a similar layout.
+
+## Run a production build
+
+To build the project locally:
 
 ```bash
 npm run build
 ```
 
-## Architecture
+To preview the built site:
 
-### HTML
-
-- `hast-util-from-html` parses editable HTML source into a real HAST `Root`.
-- Editor IDs live only in `Element.data.editorId`.
-- `hast-util-to-html` serializes exported HTML; HAST `data` metadata is not emitted as attributes.
-- Preview rendering clones the HAST and materializes the internal ID as temporary `data-editor-id` attributes **only in the preview clone**.
-- The left markup tree directly renders the HAST.
-
-### CSS
-
-- `css-tree` parses source into a real `StyleSheet`.
-- Inspector changes use CSS Tree AST nodes and mutate matching `Rule.block.children` declarations directly.
-- Reset removes a declaration node from the CSS Tree `List`; it does not insert a default value.
-- CSS is always regenerated from the current CSS AST with `css-tree.generate()`.
-- The source panel reparses edited CSS back into the stylesheet AST.
-
-### Computed styles
-
-Browser-computed values are read from `getComputedStyle()` on the selected preview element and kept in a separate `ComputedSnapshot`. They are display/reference values only and are never copied into the preset CSS AST automatically.
-
-### Preview isolation
-
-The preview is rendered into an open `ShadowRoot`, keeping preset selectors and styles isolated from the editor chrome. The preview-only `data-editor-id` attribute connects DOM selection back to HAST metadata.
-
-### Inspector targeting
-
-The visual inspector edits top-level matching preset rules. This intentionally avoids accidentally selecting a matching rule nested in an inactive `@media` block. Nested/advanced rules remain directly editable through the CSS source panel.
-
-## Key files
-
-```text
-src/
-├─ editor/
-│  ├─ types.ts       # PresetSource + EditorDocument + real AST types
-│  ├─ html.ts        # HAST parse/serialize/IDs/preview clone
-│  ├─ css.ts         # CSS Tree parse/walk/mutate/generate
-│  └─ document.ts    # PresetSource -> EditorDocument
-├─ components/
-│  ├─ MarkupTree.tsx
-│  ├─ Preview.tsx
-│  ├─ Inspector.tsx
-│  └─ SourcePanel.tsx
-├─ presets.ts
-├─ App.tsx
-└─ styles.css
+```bash
+npm run preview
 ```
+
+## More information
+
+- [Preset guide](presets/README.md) — details about how layout examples are organized and authored.
+- [Report a problem or suggest an improvement](https://github.com/moyarich/css-layout-studio/issues).
+
+CSS Layout Studio is an interactive workspace for experimenting with real HTML and CSS—not just viewing static layout diagrams.
