@@ -12,7 +12,11 @@ Explore, customize, and learn CSS layouts in a live visual editor. Start with a 
 - **Copy your code or export a folder** to use the result in another project.
 - **Switch between light and dark themes** to suit your workspace.
 
-## Get started
+## Try it online
+
+**[Open CSS Layout Studio](https://moyarich.github.io/css-layout-studio/)** in your browser to explore and edit layouts without installing anything.
+
+## Run it locally
 
 You'll need [Node.js](https://nodejs.org/) and npm installed.
 
