@@ -14,6 +14,16 @@
   padding: 11px 13px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
 }
-.inspector-panel-heading > div { display: grid; gap: 3px; }
-.inspector-panel-heading strong { font-size: 12px; }
-.inspector-panel-kicker { color: var(--muted-foreground); font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em; }
+.inspector-panel-heading > div {
+  display: grid;
+  gap: 3px;
+}
+.inspector-panel-heading strong {
+  font-size: 12px;
+}
+.inspector-panel-kicker {
+  color: var(--muted-foreground);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}

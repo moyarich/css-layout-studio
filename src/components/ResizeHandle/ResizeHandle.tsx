@@ -28,7 +28,8 @@ export function ResizeHandle({
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
 
-    document.body.style.cursor = orientation === "vertical" ? "col-resize" : "row-resize";
+    document.body.style.cursor =
+      orientation === "vertical" ? "col-resize" : "row-resize";
     document.body.style.userSelect = "none";
     event.currentTarget.dataset.dragging = "true";
 

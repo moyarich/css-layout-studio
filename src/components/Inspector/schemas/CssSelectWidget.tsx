@@ -1,4 +1,3 @@
-
 import type { WidgetProps } from "@rjsf/utils";
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -207,4 +206,3 @@ export function CssSelectWidget(props: WidgetProps) {
     </div>
   );
 }
-

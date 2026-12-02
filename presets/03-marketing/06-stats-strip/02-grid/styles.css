@@ -22,7 +22,15 @@
   padding: 16px;
 }
 
-.metric-one { background: #cfe4f7; }
-.metric-two { background: #d8f1df; }
-.metric-three { background: #f5f0c8; }
-.metric-four { background: #e4dcf7; }
+.metric-one {
+  background: #cfe4f7;
+}
+.metric-two {
+  background: #d8f1df;
+}
+.metric-three {
+  background: #f5f0c8;
+}
+.metric-four {
+  background: #e4dcf7;
+}

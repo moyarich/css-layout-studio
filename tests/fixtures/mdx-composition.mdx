@@ -10,11 +10,22 @@ editor:
   category: Test
 ---
 
-import notes from './notes.txt?raw';
+import notes from "./notes.txt?raw";
 
 export const sources = [
-  { name: 'notes.txt', code: notes, language: 'plaintext', edit: false, default: true },
-  { name: 'hidden.txt', code: 'Editable source outside the preview list.', language: 'plaintext', edit: true },
+  {
+    name: "notes.txt",
+    code: notes,
+    language: "plaintext",
+    edit: false,
+    default: true,
+  },
+  {
+    name: "hidden.txt",
+    code: "Editable source outside the preview list.",
+    language: "plaintext",
+    edit: true,
+  },
 ];
 
 export const viewports = [
@@ -39,7 +50,11 @@ This page has its own panels and deliberately omits the inspector.
 
 <WorkspacePanel id="examples" label="Examples">
 
-<SourceEditor sources={sources.filter(file => file.name === "notes.txt")} mode="preview" targetTab="explore" />
+<SourceEditor
+  sources={sources.filter((file) => file.name === "notes.txt")}
+  mode="preview"
+  targetTab="explore"
+/>
 
 [Ordinary notes link](./notes.txt)
 
@@ -65,14 +80,26 @@ The document controls this block, including **Markdown formatting**.
 </WorkspacePanel>
 <WorkspacePanel id="explore" label="Edit files">
 
-<SourceEditor sources={sources.filter(file => file.name === "notes.txt")} />
+<SourceEditor sources={sources.filter((file) => file.name === "notes.txt")} />
 
-<SourceEditor sources={sources.filter(file => file.name === "hidden.txt")} />
+<SourceEditor sources={sources.filter((file) => file.name === "hidden.txt")} />
 
 <InTheWild title="Frontmatter examples" examples={frontmatter.inTheWild} />
 
-
-<StudioLivePreview sources={sources} controls={<PreviewVariantControls options={props.studio.activeLayout.variants.map(variant => ({ id: variant.id, label: variant.label ?? variant.name }))} value={props.studio.presetId} onValueChange={props.studio.loadPreset} />} viewports={viewports} />
+<StudioLivePreview
+  sources={sources}
+  controls={
+    <PreviewVariantControls
+      options={props.studio.activeLayout.variants.map((variant) => ({
+        id: variant.id,
+        label: variant.label ?? variant.name,
+      }))}
+      value={props.studio.presetId}
+      onValueChange={props.studio.loadPreset}
+    />
+  }
+  viewports={viewports}
+/>
 
 </WorkspacePanel>
 </WorkspaceTabs>

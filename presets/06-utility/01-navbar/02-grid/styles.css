@@ -24,6 +24,12 @@
   padding: 16px;
 }
 
-.logo { background: #f5f0c8; }
-.navigation { background: #cfe4f7; }
-.actions { background: #f1dce5; }
+.logo {
+  background: #f5f0c8;
+}
+.navigation {
+  background: #cfe4f7;
+}
+.actions {
+  background: #f1dce5;
+}

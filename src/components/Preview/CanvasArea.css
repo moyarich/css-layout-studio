@@ -21,11 +21,7 @@
   align-items: center;
   padding: 0 18px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(
-    180deg,
-    var(--card) 0%,
-    var(--card) 100%
-  );
+  background: linear-gradient(180deg, var(--card) 0%, var(--card) 100%);
   color: var(--secondary-foreground);
   font-size: 11px;
   box-shadow: var(--shadow-sm);
@@ -67,7 +63,11 @@
   padding: 36px;
   background-color: var(--background);
   background-image:
-    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 38%),
+    radial-gradient(
+      circle at 50% 0%,
+      color-mix(in srgb, var(--primary) 12%, transparent),
+      transparent 38%
+    ),
     radial-gradient(var(--border) 0.75px, transparent 0.75px);
   background-size:
     100% 100%,
@@ -95,10 +95,45 @@
 }
 
 /* Canvas toolbar content */
-.canvas-area__toolbar > div { display: flex; align-items: center; gap: 7px; }
-.canvas-area__preview-title { color: var(--foreground); font-weight: 700; letter-spacing: -0.01em; }
-.canvas-area__preview-title svg { color: var(--primary); }
-.canvas-area__selection-crumb { min-width: 0; padding-left: 18px; border-left: 1px solid var(--border); }
-.canvas-area__selection-crumb span { color: var(--muted-foreground); }
-.canvas-area__selection-crumb code { max-width: 260px; overflow: hidden; color: var(--primary); font: 600 11px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-area__status-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 10%, transparent), 0 0 14px color-mix(in srgb, var(--success) 40%, transparent); }
+.canvas-area__toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.canvas-area__preview-title {
+  color: var(--foreground);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.canvas-area__preview-title svg {
+  color: var(--primary);
+}
+.canvas-area__selection-crumb {
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+}
+.canvas-area__selection-crumb span {
+  color: var(--muted-foreground);
+}
+.canvas-area__selection-crumb code {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--primary);
+  font:
+    600 11px/1.2 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-area__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--success) 10%, transparent),
+    0 0 14px color-mix(in srgb, var(--success) 40%, transparent);
+}

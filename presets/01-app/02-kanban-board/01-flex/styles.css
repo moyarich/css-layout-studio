@@ -20,7 +20,15 @@
   padding: 16px;
 }
 
-.backlog { background: #e4dcf7; }
-.todo { background: #cfe4f7; }
-.doing { background: #f5f0c8; }
-.done { background: #d8f1df; }
+.backlog {
+  background: #e4dcf7;
+}
+.todo {
+  background: #cfe4f7;
+}
+.doing {
+  background: #f5f0c8;
+}
+.done {
+  background: #d8f1df;
+}

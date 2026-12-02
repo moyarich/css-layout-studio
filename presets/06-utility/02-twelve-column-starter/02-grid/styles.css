@@ -40,14 +40,26 @@
   grid-column: span 6;
 }
 
-.half-a { background: #e4dcf7; }
-.half-b { background: #f1dce5; }
+.half-a {
+  background: #e4dcf7;
+}
+.half-b {
+  background: #f1dce5;
+}
 
 .quarter-span {
   grid-column: span 3;
 }
 
-.quarter-a { background: #dcecf7; }
-.quarter-b { background: #f7dfc8; }
-.quarter-c { background: #d8f1df; }
-.quarter-d { background: #e7def3; }
+.quarter-a {
+  background: #dcecf7;
+}
+.quarter-b {
+  background: #f7dfc8;
+}
+.quarter-c {
+  background: #d8f1df;
+}
+.quarter-d {
+  background: #e7def3;
+}

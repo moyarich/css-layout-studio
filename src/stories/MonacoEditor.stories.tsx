@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EditorMenu } from "../components/MonacoEditor/EditorMenu";
-import { MonacoEditor, type MonacoEditorHandle } from "../components/MonacoEditor/MonacoEditor";
+import {
+  MonacoEditor,
+  type MonacoEditorHandle,
+} from "../components/MonacoEditor/MonacoEditor";
 
 type MonacoStoryProps = {
   value: string;
@@ -13,7 +16,15 @@ type MonacoStoryProps = {
   formatOnLoad: boolean;
 };
 
-function MonacoStory({ value: controlledValue, language, theme, height, autoSave, showToolbar, formatOnLoad }: MonacoStoryProps) {
+function MonacoStory({
+  value: controlledValue,
+  language,
+  theme,
+  height,
+  autoSave,
+  showToolbar,
+  formatOnLoad,
+}: MonacoStoryProps) {
   const editorRef = useRef<MonacoEditorHandle>(null);
   const [value, setValue] = useState(controlledValue);
 
@@ -21,8 +32,25 @@ function MonacoStory({ value: controlledValue, language, theme, height, autoSave
 
   return (
     <div style={{ width: 760 }}>
-      <MonacoEditor ref={editorRef} language={language} value={value} onChange={(next) => setValue(next ?? "")} onSave={setValue} autoSave={autoSave} showToolbar={showToolbar} formatOnLoad={formatOnLoad} height={height} theme={theme}>
-        <EditorMenu editorRef={editorRef} language={language} languages={["css", "html", "javascript"]} onSave={autoSave ? undefined : setValue} onReset={() => setValue(controlledValue)} />
+      <MonacoEditor
+        ref={editorRef}
+        language={language}
+        value={value}
+        onChange={(next) => setValue(next ?? "")}
+        onSave={setValue}
+        autoSave={autoSave}
+        showToolbar={showToolbar}
+        formatOnLoad={formatOnLoad}
+        height={height}
+        theme={theme}
+      >
+        <EditorMenu
+          editorRef={editorRef}
+          language={language}
+          languages={["css", "html", "javascript"]}
+          onSave={autoSave ? undefined : setValue}
+          onReset={() => setValue(controlledValue)}
+        />
       </MonacoEditor>
     </div>
   );

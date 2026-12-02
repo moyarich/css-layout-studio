@@ -45,8 +45,7 @@ console.log(res);
 ```
 
 ```js {"terminalRows":"33"}
-import * as csstree from 'css-tree';
-
+import * as csstree from "css-tree";
 
 // parse CSS to AST as a declaration value
 const ast = csstree.parse('.example { gap: "2px";column-gap: "6px" }');
@@ -55,19 +54,18 @@ console.log("\n\n");
 
 console.dir(ast, { depth: null });
 
-
-const result = csstree.generate(ast)
+const result = csstree.generate(ast);
 console.log("\n\n");
 
 console.dir(result, { depth: null });
-
 ```
 
 ```js
 import { parseDeclaration } from "@b/declarations";
 
-const css1 = 'background-image: url("stars.png"), linear-gradient(to right, #f00, oklch(50% 0.25 20));';
+const css1 =
+  'background-image: url("stars.png"), linear-gradient(to right, #f00, oklch(50% 0.25 20));';
 
 const result5 = parseDeclaration(css1);
-console.log(result5)
+console.log(result5);
 ```

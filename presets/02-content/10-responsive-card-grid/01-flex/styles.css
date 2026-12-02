@@ -23,7 +23,19 @@
   padding: 16px;
 }
 
-.card-one, .card-five { background: #cfe4f7; }
-.card-two, .card-six { background: #d8f1df; }
-.card-three, .card-seven { background: #f1dce5; }
-.card-four, .card-eight { background: #e4dcf7; }
+.card-one,
+.card-five {
+  background: #cfe4f7;
+}
+.card-two,
+.card-six {
+  background: #d8f1df;
+}
+.card-three,
+.card-seven {
+  background: #f1dce5;
+}
+.card-four,
+.card-eight {
+  background: #e4dcf7;
+}

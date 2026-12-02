@@ -22,5 +22,9 @@
   padding: 20px;
 }
 
-.hero-copy { background: #cfe4f7; }
-.hero-visual { background: #e4dcf7; }
+.hero-copy {
+  background: #cfe4f7;
+}
+.hero-visual {
+  background: #e4dcf7;
+}

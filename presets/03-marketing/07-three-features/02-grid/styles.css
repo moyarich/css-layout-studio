@@ -22,9 +22,15 @@
   padding: 16px;
 }
 
-.feature-one { background: #cfe4f7; }
-.feature-two { background: #f1dce5; }
-.feature-three { background: #e4dcf7; }
+.feature-one {
+  background: #cfe4f7;
+}
+.feature-two {
+  background: #f1dce5;
+}
+.feature-three {
+  background: #e4dcf7;
+}
 
 .call-to-action {
   grid-column: 1 / -1;

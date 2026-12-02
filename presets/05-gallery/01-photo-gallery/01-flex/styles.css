@@ -68,10 +68,24 @@
   padding: 14px;
 }
 
-.photo-a { background: #cfe4f7; }
-.photo-b { background: #d8f1df; }
-.photo-c { background: #f5f0c8; }
-.photo-d { background: #f1dce5; }
-.photo-e { background: #e4dcf7; }
-.photo-f { background: #f7dfc8; }
-.photo-g { background: #dcecf7; }
+.photo-a {
+  background: #cfe4f7;
+}
+.photo-b {
+  background: #d8f1df;
+}
+.photo-c {
+  background: #f5f0c8;
+}
+.photo-d {
+  background: #f1dce5;
+}
+.photo-e {
+  background: #e4dcf7;
+}
+.photo-f {
+  background: #f7dfc8;
+}
+.photo-g {
+  background: #dcecf7;
+}

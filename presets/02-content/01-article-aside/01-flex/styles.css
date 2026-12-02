@@ -42,6 +42,12 @@
   padding: 18px;
 }
 
-.article { background: #cfe4f7; }
-.aside { background: #c8f2e4; }
-.related { background: #f1dce5; }
+.article {
+  background: #cfe4f7;
+}
+.aside {
+  background: #c8f2e4;
+}
+.related {
+  background: #f1dce5;
+}

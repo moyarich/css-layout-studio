@@ -25,7 +25,15 @@
   text-align: center;
 }
 
-.eyebrow { background: #f5f0c8; }
-.headline { background: #cfe4f7; }
-.actions { background: #f1dce5; }
-.product-shot { background: #e4dcf7; }
+.eyebrow {
+  background: #f5f0c8;
+}
+.headline {
+  background: #cfe4f7;
+}
+.actions {
+  background: #f1dce5;
+}
+.product-shot {
+  background: #e4dcf7;
+}

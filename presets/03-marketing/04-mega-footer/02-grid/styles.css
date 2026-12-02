@@ -26,8 +26,18 @@
   padding: 16px;
 }
 
-.brand { background: #cfe4f7; }
-.product-links { background: #d8f1df; }
-.company-links { background: #f5f0c8; }
-.resource-links { background: #e4dcf7; }
-.legal-links { background: #f1dce5; }
+.brand {
+  background: #cfe4f7;
+}
+.product-links {
+  background: #d8f1df;
+}
+.company-links {
+  background: #f5f0c8;
+}
+.resource-links {
+  background: #e4dcf7;
+}
+.legal-links {
+  background: #f1dce5;
+}

@@ -39,9 +39,17 @@ type CanvasStoryProps = {
   theme: EditorTheme;
 };
 
-function CanvasStory({ html, css, initialSelectedId, selectedLabel, theme }: CanvasStoryProps) {
+function CanvasStory({
+  html,
+  css,
+  initialSelectedId,
+  selectedLabel,
+  theme,
+}: CanvasStoryProps) {
   const [selectedId, setSelectedId] = useState<EditorNodeId>(initialSelectedId);
-  const [selection, setSelection] = useState<SelectedPreviewElement | null>(null);
+  const [selection, setSelection] = useState<SelectedPreviewElement | null>(
+    null,
+  );
 
   useEffect(() => setSelectedId(initialSelectedId), [initialSelectedId]);
 

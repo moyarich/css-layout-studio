@@ -1,4 +1,3 @@
-
 import {
   ALargeSmall,
   AlignLeft,
@@ -55,8 +54,7 @@ function collapsibleProps(props: FieldProps) {
   const id = String(props.schema.$id ?? props.name);
 
   const context = props.registry.formContext as
-    | InspectorFormContext
-    | undefined;
+    InspectorFormContext | undefined;
 
   const open = context?.visible ? context.visible.includes(id) : true;
 
@@ -138,7 +136,6 @@ function InspectorGroupField({
 
 // #endregion Component: InspectorGroupField
 
-
 export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
   // Layout mode
@@ -202,7 +199,11 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.generalFields]: (props) => (
-    <InspectorGroupField {...props} groupType="category" icon={SlidersHorizontal} />
+    <InspectorGroupField
+      {...props}
+      groupType="category"
+      icon={SlidersHorizontal}
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.boxModel]: (props) => (
@@ -222,23 +223,48 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.appearanceBackground]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={PaintBucket} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={PaintBucket}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.appearanceBorder]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Frame} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Frame}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.appearanceRadius]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Radius} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Radius}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.appearanceEffects]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Sparkles} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Sparkles}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.appearanceOutline]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Scan} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Scan}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -246,11 +272,21 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.boxPosition]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={LocateFixed} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={LocateFixed}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.boxOverflow]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={ScrollText} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={ScrollText}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -258,11 +294,21 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.typographyFont]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={ALargeSmall} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={ALargeSmall}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.typographyText]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={AlignLeft} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={AlignLeft}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -270,11 +316,21 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.layoutFlow]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Workflow} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Workflow}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.layoutTransform]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={RotateCw} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={RotateCw}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -282,7 +338,12 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.interaction]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={MousePointerClick} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={MousePointerClick}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -290,23 +351,48 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.sizeWidth]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={MoveHorizontal} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={MoveHorizontal}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.sizeHeight]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={MoveVertical} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={MoveVertical}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.sizeInline]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={ArrowLeftRight} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={ArrowLeftRight}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.sizeBlock]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={ArrowUpDown} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={ArrowUpDown}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.sizeBehavior]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Scaling} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Scaling}
+      showCount
+    />
   ),
 
   // -------------------------------------------------------------------------
@@ -314,10 +400,20 @@ export const inspectorCustomFields: RegistryFieldsType = {
   // -------------------------------------------------------------------------
 
   [INSPECTOR_FIELD_IDS.spaceMargin]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Expand} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Expand}
+      showCount
+    />
   ),
 
   [INSPECTOR_FIELD_IDS.spacePadding]: (props) => (
-    <InspectorGroupField {...props} groupType="property" icon={Shrink} showCount />
+    <InspectorGroupField
+      {...props}
+      groupType="property"
+      icon={Shrink}
+      showCount
+    />
   ),
 };
