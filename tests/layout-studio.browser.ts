@@ -96,10 +96,12 @@ try {
     "bottom-left",
     "bottom-right",
   ]) {
-    const before = await page.locator(".canvas-area").evaluate((el) => ({
-      width: el.getBoundingClientRect().width,
-      height: el.getBoundingClientRect().height,
-    }));
+    const before = await page
+      .locator(".canvas-area")
+      .evaluate((el) => ({
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+      }));
     const handle = page.getByRole("button", {
       name: `Resize preview ${corner}`,
       exact: true,
@@ -112,10 +114,12 @@ try {
       box.y + box.height / 2 + 20,
     );
     await page.mouse.up();
-    const after = await page.locator(".canvas-area").evaluate((el) => ({
-      width: el.getBoundingClientRect().width,
-      height: el.getBoundingClientRect().height,
-    }));
+    const after = await page
+      .locator(".canvas-area")
+      .evaluate((el) => ({
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+      }));
     assert.equal(
       after.width,
       before.width + (corner.endsWith("left") ? -20 : 20),

@@ -2112,9 +2112,10 @@ button:disabled {
   font-weight: 700;
 }
 .editor-grid {
-  grid-template-columns:
-    var(--left-pane-width, 240px) 6px minmax(0, 1fr)
-    6px var(--right-pane-width, 320px);
+  grid-template-columns: var(--left-pane-width, 240px) 6px minmax(
+      0,
+      1fr
+    ) 6px var(--right-pane-width, 320px);
   grid-template-rows: minmax(0, 1fr);
   height: calc(100vh - 58px);
   display: grid;

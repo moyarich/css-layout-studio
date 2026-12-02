@@ -1,9 +1,10 @@
 .container {
   height: 100%;
   display: grid;
-  grid-template-rows:
-    minmax(180px, auto) minmax(64px, auto) minmax(0, 1fr)
-    minmax(180px, auto);
+  grid-template-rows: minmax(180px, auto) minmax(64px, auto) minmax(
+      0,
+      1fr
+    ) minmax(180px, auto);
 }
 
 .header {

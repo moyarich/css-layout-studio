@@ -27154,14 +27154,16 @@ Inner error message: ${n?.message}`),
             { style: { color: n.base } },
             "[\u2026]",
           );
-        let o = e.slice(0, 3).map((a, s) =>
-            u.createElement(Mr, {
-              key: `${s}--${JSON.stringify(a)}`,
-              value: a,
-              nested: !0,
-              callsById: r,
-            }),
-          ),
+        let o = e
+            .slice(0, 3)
+            .map((a, s) =>
+              u.createElement(Mr, {
+                key: `${s}--${JSON.stringify(a)}`,
+                value: a,
+                nested: !0,
+                callsById: r,
+              }),
+            ),
           i = Zf(o, u.createElement("span", null, ", "));
         return e.length <= 3
           ? u.createElement("span", { style: { color: n.base } }, "[", i, "]")
