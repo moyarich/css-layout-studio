@@ -17,7 +17,6 @@
   flex-direction: column;
 }
 
-
 /* Neutral content placeholders */
 .placeholder {
   box-sizing: border-box;
@@ -29,10 +28,22 @@
   font-size: 11px;
 }
 
-.placeholder-small { width: min(42%, 420px); min-height: 44px; }
-.placeholder-hero { width: min(42%, 420px); min-height: 290px; }
-.placeholder-large { width: min(52%, 620px); min-height: 540px; }
-.placeholder-medium { width: min(52%, 620px); min-height: 360px; }
+.placeholder-small {
+  width: min(42%, 420px);
+  min-height: 44px;
+}
+.placeholder-hero {
+  width: min(42%, 420px);
+  min-height: 290px;
+}
+.placeholder-large {
+  width: min(52%, 620px);
+  min-height: 540px;
+}
+.placeholder-medium {
+  width: min(52%, 620px);
+  min-height: 360px;
+}
 
 /* Pastel opening section */
 .hero-section {
@@ -44,8 +55,7 @@
   background:
     radial-gradient(circle at 16% 62%, #f8dce8, transparent 36%),
     radial-gradient(circle at 50% 58%, #dce8ff, transparent 42%),
-    radial-gradient(circle at 82% 56%, #dcf9e8, transparent 36%),
-    #fffbea;
+    radial-gradient(circle at 82% 56%, #dcf9e8, transparent 36%), #fffbea;
 }
 
 /* Sparse dark bands */
@@ -67,9 +77,17 @@
   line-height: 1.05;
 }
 
-.statement-band { min-height: 270px; align-items: start; }
-.metrics-band { min-height: 220px; }
-.cta-band { min-height: 170px;   clip-path: ellipse(75% 100% at top);}
+.statement-band {
+  min-height: 270px;
+  align-items: start;
+}
+.metrics-band {
+  min-height: 220px;
+}
+.cta-band {
+  min-height: 170px;
+  clip-path: ellipse(75% 100% at top);
+}
 
 /* Empty white layer rises into the preceding dark section. */
 .arc-lower {
@@ -94,5 +112,10 @@
   background: #fff;
 }
 
-.content-large { min-height: 780px; }
-.content-final { min-height: 520px; padding-top: 0; }
+.content-large {
+  min-height: 780px;
+}
+.content-final {
+  min-height: 520px;
+  padding-top: 0;
+}

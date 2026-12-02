@@ -26,9 +26,21 @@
   grid-column: 1 / -1;
 }
 
-.first-name { background: #cfe4f7; }
-.last-name { background: #dcecf7; }
-.email { background: #d8f1df; }
-.company { background: #f5f0c8; }
-.role { background: #e4dcf7; }
-.message { background: #f1dce5; }
+.first-name {
+  background: #cfe4f7;
+}
+.last-name {
+  background: #dcecf7;
+}
+.email {
+  background: #d8f1df;
+}
+.company {
+  background: #f5f0c8;
+}
+.role {
+  background: #e4dcf7;
+}
+.message {
+  background: #f1dce5;
+}

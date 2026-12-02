@@ -21,5 +21,9 @@
   padding: 18px;
 }
 
-.sidebar { background: #c8f2e4; }
-.main { background: #cfe4f7; }
+.sidebar {
+  background: #c8f2e4;
+}
+.main {
+  background: #cfe4f7;
+}

@@ -120,7 +120,8 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
         !editor ||
         (formatOnLoad && !initialFormatDoneRef.current) ||
         editor.getValue() === value
-      ) return;
+      )
+        return;
 
       // Synchronize genuine external changes without feeding every keystroke
       // back through @monaco-editor/react's controlled-value path.
@@ -133,10 +134,13 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(
       }
       if (position) {
         const model = editor.getModel();
-        const lineNumber = Math.min(position.lineNumber, model?.getLineCount() ?? 1);
+        const lineNumber = Math.min(
+          position.lineNumber,
+          model?.getLineCount() ?? 1,
+        );
         const column = Math.min(
           position.column,
-          (model?.getLineMaxColumn(lineNumber) ?? 1),
+          model?.getLineMaxColumn(lineNumber) ?? 1,
         );
         editor.setPosition({ lineNumber, column });
       }

@@ -185,34 +185,92 @@
   flex-shrink: 0;
 }
 
-.live-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.live-actions .source-files { margin: 0; }
-.live-actions .source-files > ul { margin: 0; }
-.preview-controls { flex-wrap: wrap; }
+.live-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.live-actions .source-files {
+  margin: 0;
+}
+.live-actions .source-files > ul {
+  margin: 0;
+}
+.preview-controls {
+  flex-wrap: wrap;
+}
 
 /* Respond to the preview's available space, including narrow sidebars. */
-.live-card { container-type: inline-size; }
-.live-toolbar > strong { flex-shrink: 0; }
-.preview-controls { min-width: 0; justify-content: flex-end; }
-.viewport-controls { display: flex; align-items: center; gap: 8px; }
-.live-actions .doc-source-link { min-height: 34px; }
-.device-label { display: none; }
+.live-card {
+  container-type: inline-size;
+}
+.live-toolbar > strong {
+  flex-shrink: 0;
+}
+.preview-controls {
+  min-width: 0;
+  justify-content: flex-end;
+}
+.viewport-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-actions .doc-source-link {
+  min-height: 34px;
+}
+.device-label {
+  display: none;
+}
 @container (max-width: 650px) {
-  .live-toolbar { align-items: flex-start; gap: 12px; }
-  .preview-controls { flex: 1 0 100%; justify-content: flex-start; gap: 10px; }
-  .live-actions { flex: 1 0 100%; }
-  .live-actions .source-files { width: 100%; }
-  .live-actions .source-files > ul { gap: 8px; }
-  .live-actions li { flex: 1; }
-  .live-actions .doc-source-link { width: 100%; justify-content: center; }
-  .segmented button { min-height: 36px; }
-  .viewport-label { display: none; }
+  .live-toolbar {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .preview-controls {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .live-actions {
+    flex: 1 0 100%;
+  }
+  .live-actions .source-files {
+    width: 100%;
+  }
+  .live-actions .source-files > ul {
+    gap: 8px;
+  }
+  .live-actions li {
+    flex: 1;
+  }
+  .live-actions .doc-source-link {
+    width: 100%;
+    justify-content: center;
+  }
+  .segmented button {
+    min-height: 36px;
+  }
+  .viewport-label {
+    display: none;
+  }
 }
 @container (max-width: 380px) {
-  .viewport-controls { flex: 1 0 100%; }
-  .viewport-controls .devices { width: 100%; }
-  .viewport-controls button { flex: 1; }
-  .device-label { display: inline; margin-left: 5px; font-size: 10px; }
+  .viewport-controls {
+    flex: 1 0 100%;
+  }
+  .viewport-controls .devices {
+    width: 100%;
+  }
+  .viewport-controls button {
+    flex: 1;
+  }
+  .device-label {
+    display: inline;
+    margin-left: 5px;
+    font-size: 10px;
+  }
 }
 
 .live-viewport {
@@ -221,15 +279,47 @@
   width: min(calc(100% - 30px), var(--viewport-width));
   box-sizing: border-box;
 }
-.live-viewport-content { overflow: auto; border-radius: inherit; }
-.viewport-resize-handle {
-  position: absolute; z-index: 5; width: 18px; height: 18px; padding: 0;
-  border: 2px solid var(--studio-surface); border-radius: 4px;
-  background: var(--studio-accent); touch-action: none;
+.live-viewport-content {
+  overflow: auto;
+  border-radius: inherit;
 }
-.viewport-resize-handle:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 3px; }
-.viewport-resize-handle--top-left { top: -5px; left: -5px; cursor: nwse-resize; }
-.viewport-resize-handle--top-right { top: -5px; right: -5px; cursor: nesw-resize; }
-.viewport-resize-handle--bottom-left { bottom: -5px; left: -5px; cursor: nesw-resize; }
-.viewport-resize-handle--bottom-right { bottom: -5px; right: -5px; cursor: nwse-resize; }
-@media (max-width: 640px) { .live-viewport { width: min(calc(100% - 20px), var(--viewport-width)); } }
+.viewport-resize-handle {
+  position: absolute;
+  z-index: 5;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid var(--studio-surface);
+  border-radius: 4px;
+  background: var(--studio-accent);
+  touch-action: none;
+}
+.viewport-resize-handle:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 3px;
+}
+.viewport-resize-handle--top-left {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+.viewport-resize-handle--top-right {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+.viewport-resize-handle--bottom-left {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.viewport-resize-handle--bottom-right {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+@media (max-width: 640px) {
+  .live-viewport {
+    width: min(calc(100% - 20px), var(--viewport-width));
+  }
+}

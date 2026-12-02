@@ -43,8 +43,18 @@
   padding: 16px;
 }
 
-.primary-feature { background: #cfe4f7; }
-.stat-card { background: #f5f0c8; }
-.logo-cloud { background: #e4dcf7; }
-.insight { background: #d8f1df; }
-.automation { background: #f1dce5; }
+.primary-feature {
+  background: #cfe4f7;
+}
+.stat-card {
+  background: #f5f0c8;
+}
+.logo-cloud {
+  background: #e4dcf7;
+}
+.insight {
+  background: #d8f1df;
+}
+.automation {
+  background: #f1dce5;
+}

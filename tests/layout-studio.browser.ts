@@ -61,27 +61,69 @@ try {
       .evaluate((el) => Math.round(el.getBoundingClientRect().width)),
     375,
   );
-  const resizeHandle = page.getByRole("button", { name: "Resize preview bottom-right", exact: true });
+  const resizeHandle = page.getByRole("button", {
+    name: "Resize preview bottom-right",
+    exact: true,
+  });
   const handleBox = (await resizeHandle.boundingBox())!;
-  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2,
+    handleBox.y + handleBox.height / 2,
+  );
   await page.mouse.down();
-  await page.mouse.move(handleBox.x + handleBox.width / 2 + 65, handleBox.y + handleBox.height / 2);
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2 + 65,
+    handleBox.y + handleBox.height / 2,
+  );
   await page.mouse.up();
-  assert.equal(await page.locator(".canvas-area").evaluate(el => Math.round(el.getBoundingClientRect().width)), 440);
+  assert.equal(
+    await page
+      .locator(".canvas-area")
+      .evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+    440,
+  );
   await resizeHandle.focus();
   await page.keyboard.press("ArrowLeft");
-  assert.equal(await page.locator(".canvas-area").evaluate(el => Math.round(el.getBoundingClientRect().width)), 430);
-  for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"]) {
-    const before = await page.locator(".canvas-area").evaluate(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height }));
-    const handle = page.getByRole("button", { name: `Resize preview ${corner}`, exact: true });
+  assert.equal(
+    await page
+      .locator(".canvas-area")
+      .evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+    430,
+  );
+  for (const corner of [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+  ]) {
+    const before = await page.locator(".canvas-area").evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+    }));
+    const handle = page.getByRole("button", {
+      name: `Resize preview ${corner}`,
+      exact: true,
+    });
     const box = (await handle.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 20);
+    await page.mouse.move(
+      box.x + box.width / 2 + 20,
+      box.y + box.height / 2 + 20,
+    );
     await page.mouse.up();
-    const after = await page.locator(".canvas-area").evaluate(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height }));
-    assert.equal(after.width, before.width + (corner.endsWith("left") ? -20 : 20));
-    assert.equal(after.height, before.height + (corner.startsWith("top") ? -20 : 20));
+    const after = await page.locator(".canvas-area").evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+    }));
+    assert.equal(
+      after.width,
+      before.width + (corner.endsWith("left") ? -20 : 20),
+    );
+    assert.equal(
+      after.height,
+      before.height + (corner.startsWith("top") ? -20 : 20),
+    );
   }
   await page.getByRole("button", { name: "Desktop", exact: true }).click();
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -107,25 +149,45 @@ try {
       ?.shadowRoot?.querySelector("#preview-styles")
       ?.textContent?.includes("37px"),
   );
-  assert.equal(await previewNode.evaluate((element) => element.isConnected), true);
-  await previewNode.dispose();
-  await page.getByRole("searchbox", { name: "Search inspector properties" }).fill("top border width");
-  const borderHeader = page.locator(".range-widget-wrapper .label-field-wrapper").filter({
-    has: page.getByText("Top border width", { exact: true }),
-  });
-  await borderHeader.getByRole("button", { name: "Input mode" }).waitFor();
-  await borderHeader.getByRole("button", { name: "Show details for border-top-width" }).click();
-  const borderDetails = page.getByRole("dialog", { name: "border-top-width details" });
   assert.equal(
-    await borderDetails.locator(".inspector-field-tooltip-details > span").first().locator("code").textContent(),
+    await previewNode.evaluate((element) => element.isConnected),
+    true,
+  );
+  await previewNode.dispose();
+  await page
+    .getByRole("searchbox", { name: "Search inspector properties" })
+    .fill("top border width");
+  const borderHeader = page
+    .locator(".range-widget-wrapper .label-field-wrapper")
+    .filter({
+      has: page.getByText("Top border width", { exact: true }),
+    });
+  await borderHeader.getByRole("button", { name: "Input mode" }).waitFor();
+  await borderHeader
+    .getByRole("button", { name: "Show details for border-top-width" })
+    .click();
+  const borderDetails = page.getByRole("dialog", {
+    name: "border-top-width details",
+  });
+  assert.equal(
+    await borderDetails
+      .locator(".inspector-field-tooltip-details > span")
+      .first()
+      .locator("code")
+      .textContent(),
     "2px",
   );
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Clear inspector search" }).click();
-  const inspectorSearch = page.getByRole("searchbox", { name: "Search inspector properties" });
+  const inspectorSearch = page.getByRole("searchbox", {
+    name: "Search inspector properties",
+  });
   await inspectorSearch.fill("corner radius");
   await page.getByText("Corner radius", { exact: true }).waitFor();
-  const rightRadius = page.getByRole("spinbutton", { name: "Top-right radius", exact: true });
+  const rightRadius = page.getByRole("spinbutton", {
+    name: "Top-right radius",
+    exact: true,
+  });
   assert.equal(await rightRadius.inputValue(), "25");
   const rightRadiusControl = page.locator(".range-widget-wrapper").filter({
     has: page.getByText("Top-right radius", { exact: true }),
@@ -134,80 +196,123 @@ try {
   assert.equal(await unitControl.inputValue(), "%");
   await unitControl.selectOption("cqi");
   await page.waitForFunction(() =>
-    document.querySelector(".preview-shadow-host")?.shadowRoot
-      ?.querySelector("#preview-styles")?.textContent?.includes("25cqi"),
+    document
+      .querySelector(".preview-shadow-host")
+      ?.shadowRoot?.querySelector("#preview-styles")
+      ?.textContent?.includes("25cqi"),
   );
   await unitControl.selectOption("%");
 
-  const modeButton = rightRadiusControl.getByRole("button", { name: "Input mode" });
+  const modeButton = rightRadiusControl.getByRole("button", {
+    name: "Input mode",
+  });
   const modes = rightRadiusControl.getByRole("menu", { name: "Input mode" });
   await modeButton.click();
-  await modes.getByRole("menuitemradio", { name: "Number", checked: true }).waitFor();
+  await modes
+    .getByRole("menuitemradio", { name: "Number", checked: true })
+    .waitFor();
   await modeButton.click();
   await modes.waitFor({ state: "hidden" });
 
   await modeButton.press("ArrowDown");
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Slider");
-  const focusedMode = modes.getByRole("menuitemradio", { name: "Slider", checked: false });
-  assert.equal(await focusedMode.evaluate((item) => getComputedStyle(item).outlineStyle), "solid");
-  await modes.getByRole("menuitemradio", { name: "Number", checked: true }).waitFor();
+  await page.waitForFunction(
+    () => document.activeElement?.textContent?.trim() === "Slider",
+  );
+  const focusedMode = modes.getByRole("menuitemradio", {
+    name: "Slider",
+    checked: false,
+  });
+  assert.equal(
+    await focusedMode.evaluate((item) => getComputedStyle(item).outlineStyle),
+    "solid",
+  );
+  await modes
+    .getByRole("menuitemradio", { name: "Number", checked: true })
+    .waitFor();
   await page.keyboard.press("Escape");
   await modes.waitFor({ state: "hidden" });
-  assert.equal(await modeButton.evaluate((button) => document.activeElement === button), true);
+  assert.equal(
+    await modeButton.evaluate((button) => document.activeElement === button),
+    true,
+  );
 
   await modeButton.click();
   await modes.getByRole("menuitemradio", { name: "CSS value" }).click();
-  const cssRadius = rightRadiusControl.getByRole("textbox", { name: "Top-right radius" });
+  const cssRadius = rightRadiusControl.getByRole("textbox", {
+    name: "Top-right radius",
+  });
   assert.equal(await cssRadius.inputValue(), "25%");
-  assert.equal(await cssRadius.evaluate((input) => document.activeElement === input), true);
+  assert.equal(
+    await cssRadius.evaluate((input) => document.activeElement === input),
+    true,
+  );
 
   await modeButton.press("Enter");
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "CSS value");
+  await page.waitForFunction(
+    () => document.activeElement?.textContent?.trim() === "CSS value",
+  );
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
-  const radiusSlider = rightRadiusControl.getByRole("slider", { name: "Top-right radius" });
+  const radiusSlider = rightRadiusControl.getByRole("slider", {
+    name: "Top-right radius",
+  });
   await radiusSlider.waitFor();
-  await rightRadiusControl.evaluate((field) => { field.style.inlineSize = "140px"; });
+  await rightRadiusControl.evaluate((field) => {
+    field.style.inlineSize = "140px";
+  });
   assert.equal(
     await radiusSlider.evaluate((input) => {
       const widget = input.closest(".css-range-widget")!;
       const control = widget.querySelector(".css-range-value")!;
-      return input.clientWidth === widget.clientWidth &&
+      return (
+        input.clientWidth === widget.clientWidth &&
         widget.scrollWidth === widget.clientWidth &&
-        input.getBoundingClientRect().bottom <= control.getBoundingClientRect().top;
+        input.getBoundingClientRect().bottom <=
+          control.getBoundingClientRect().top
+      );
     }),
     true,
   );
-  await rightRadiusControl.evaluate((field) => { field.style.removeProperty("inline-size"); });
+  await rightRadiusControl.evaluate((field) => {
+    field.style.removeProperty("inline-size");
+  });
   await modeButton.click();
   await modes.getByRole("menuitemradio", { name: "Number" }).click();
   await rightRadius.fill("30");
   await rightRadius.blur();
 
-  const leftRadius = page.getByRole("textbox", { name: "Top-left radius", exact: true });
+  const leftRadius = page.getByRole("textbox", {
+    name: "Top-left radius",
+    exact: true,
+  });
   assert.equal(await leftRadius.inputValue(), "12px 6px");
   await leftRadius.fill("14px 9px");
   await leftRadius.blur();
   await page.waitForFunction(() => {
-    const container = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    const container = document
+      .querySelector(".preview-shadow-host")
+      ?.shadowRoot?.querySelector(".container");
     if (!container) return false;
     const style = getComputedStyle(container);
-    return style.borderTopRightRadius === "30%" &&
+    return (
+      style.borderTopRightRadius === "30%" &&
       style.borderTopLeftRadius === "14px 9px" &&
-      style.borderBottomRightRadius === "12px 6px";
+      style.borderBottomRightRadius === "12px 6px"
+    );
   });
   await page.waitForFunction(() => {
     const lines = Array.from(
       document.querySelectorAll(".source-peek .monaco-editor .view-line"),
       (line) => line.textContent?.replaceAll("\u00a0", " "),
     );
-    return lines.includes(".container {") &&
+    return (
+      lines.includes(".container {") &&
       lines.includes("  gap: 37px;") &&
       lines.includes("  border-top-left-radius: 14px 9px;") &&
-      lines.includes("}");
+      lines.includes("}")
+    );
   });
   await page.getByRole("button", { name: "Clear inspector search" }).click();
-
 
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   assert.equal(await page.locator(".live-card").count(), 1);
@@ -232,10 +337,11 @@ try {
   const download = await downloadPromise;
   const archive = unzipSync(await readFile((await download.path())!));
   const paths = Object.keys(archive);
-  assert.deepEqual(
-    paths.map((path) => path.split("/").at(-1)).sort(),
-    ["index.html", "page.mdx", "styles.css"],
-  );
+  assert.deepEqual(paths.map((path) => path.split("/").at(-1)).sort(), [
+    "index.html",
+    "page.mdx",
+    "styles.css",
+  ]);
   assert.match(
     strFromU8(archive[paths.find((path) => path.endsWith("/styles.css"))!]),
     /37px/,
@@ -270,7 +376,12 @@ try {
     .filter({ hasText: "Article + Aside" })
     .click();
   await page.getByRole("tab", { name: "Playground", exact: true }).click();
-  assert.equal(await page.locator(".live-toolbar").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  assert.equal(
+    await page
+      .locator(".live-toolbar")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
   await page.screenshot({ path: "output/layout-studio-mobile.png" });
   assert.equal(
     await page.evaluate(
@@ -546,17 +657,41 @@ files:
     .filter({ hasText: "Directive Composition Test" })
     .click();
   await page.getByRole("heading", { name: "Directive workspace" }).waitFor();
-  const directiveTabs = page.getByRole("tablist", { name: "Workspace" }).getByRole("tab");
-  assert.deepEqual(await directiveTabs.allTextContents(), ["Notes first", "Inspect layout"]);
-  assert.equal(await directiveTabs.nth(1).getAttribute("aria-selected"), "true");
+  const directiveTabs = page
+    .getByRole("tablist", { name: "Workspace" })
+    .getByRole("tab");
+  assert.deepEqual(await directiveTabs.allTextContents(), [
+    "Notes first",
+    "Inspect layout",
+  ]);
+  assert.equal(
+    await directiveTabs.nth(1).getAttribute("aria-selected"),
+    "true",
+  );
   const directivePanel = page.getByRole("tabpanel");
-  assert.match(await directivePanel.innerText(), /Authored preview[\s\S]*References/);
-  const authoredCanvas = directivePanel.locator(".preview-shadow-host .container");
+  assert.match(
+    await directivePanel.innerText(),
+    /Authored preview[\s\S]*References/,
+  );
+  const authoredCanvas = directivePanel.locator(
+    ".preview-shadow-host .container",
+  );
   assert.equal(await authoredCanvas.textContent(), "HTML selected by page.mdx");
-  assert.equal(await authoredCanvas.evaluate((element) => getComputedStyle(element).gap), "41px");
+  assert.equal(
+    await authoredCanvas.evaluate((element) => getComputedStyle(element).gap),
+    "41px",
+  );
 
-  assert.equal(await directivePanel.getByRole("link", { name: "Authored link" }).count(), 1);
-  assert.equal(await page.locator(".studio-inspector, .source-peek, .outline-tree-panel").count(), 0);
+  assert.equal(
+    await directivePanel.getByRole("link", { name: "Authored link" }).count(),
+    1,
+  );
+  assert.equal(
+    await page
+      .locator(".studio-inspector, .source-peek, .outline-tree-panel")
+      .count(),
+    0,
+  );
   await directiveTabs.nth(0).click();
   await directivePanel.getByRole("heading", { name: "Notes only" }).waitFor();
   assert.equal(await directivePanel.locator(".live-card").count(), 0);

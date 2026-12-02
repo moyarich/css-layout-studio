@@ -21,5 +21,9 @@
   padding: 18px;
 }
 
-.before { background: #f1dce5; }
-.after { background: #d8f1df; }
+.before {
+  background: #f1dce5;
+}
+.after {
+  background: #d8f1df;
+}

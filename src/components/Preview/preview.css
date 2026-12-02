@@ -7,9 +7,18 @@
 
 :host {
   --preview-badge-foreground: var(--primary-foreground);
-  --preview-badge-border: color-mix(in srgb, var(--primary-foreground) 22%, transparent);
-  --preview-badge-background: linear-gradient(135deg, var(--layout-selection), var(--layout-role-both));
-  --preview-badge-shadow: 0 6px 18px color-mix(in srgb, var(--layout-selection) 28%, transparent);
+  --preview-badge-border: color-mix(
+    in srgb,
+    var(--primary-foreground) 22%,
+    transparent
+  );
+  --preview-badge-background: linear-gradient(
+    135deg,
+    var(--layout-selection),
+    var(--layout-role-both)
+  );
+  --preview-badge-shadow: 0 6px 18px
+    color-mix(in srgb, var(--layout-selection) 28%, transparent);
   display: block;
   width: 100%;
   min-width: 0;
@@ -75,9 +84,11 @@
    ========================================================================== */
 
 [data-editor-id]:not(.preview-selected):hover {
-  outline: 1px solid color-mix(in srgb, var(--layout-role-container) 75%, transparent) !important;
+  outline: 1px solid
+    color-mix(in srgb, var(--layout-role-container) 75%, transparent) !important;
   outline-offset: -1px;
-  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--layout-role-container) 5%, transparent);
+  box-shadow: inset 0 0 0 9999px
+    color-mix(in srgb, var(--layout-role-container) 5%, transparent);
   cursor: pointer;
 }
 
@@ -105,7 +116,8 @@
   color: var(--preview-badge-foreground);
   box-shadow:
     var(--preview-badge-shadow),
-    inset 0 1px 0 color-mix(in srgb, var(--preview-badge-foreground) 18%, transparent);
+    inset 0 1px 0
+      color-mix(in srgb, var(--preview-badge-foreground) 18%, transparent);
   font:
     700 9px/1.4 ui-sans-serif,
     system-ui,
@@ -160,12 +172,14 @@
    ========================================================================== */
 
 .preview-layout-parent {
-  outline: 1px dashed color-mix(in srgb, var(--layout-role-item) 85%, transparent) !important;
+  outline: 1px dashed
+    color-mix(in srgb, var(--layout-role-item) 85%, transparent) !important;
   outline-offset: 6px;
 }
 
 [data-editor-id].preview-related-item {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--layout-role-container) 55%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--layout-role-container) 55%, transparent);
 }
 
 [data-editor-id].preview-related-item::before {
@@ -189,10 +203,12 @@
  */
 [data-layout-container="flex"] > [data-editor-id],
 [data-layout-container="inline-flex"] > [data-editor-id] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--layout-role-container) 18%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--layout-role-container) 18%, transparent);
 }
 
 [data-layout-container="grid"] > [data-editor-id],
 [data-layout-container="inline-grid"] > [data-editor-id] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--layout-role-both) 18%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--layout-role-both) 18%, transparent);
 }

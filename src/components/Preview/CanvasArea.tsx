@@ -41,7 +41,9 @@ export function CanvasArea({
           <code>{selectedLabel ?? "None"}</code>
         </div>
         {layout?.showLayoutUi ? (
-          <span className={`canvas-area__layout-role ${layout.role === "item" ? "canvas-area__layout-role--item" : layout.role === "both" ? "canvas-area__layout-role--both" : ""}`}>
+          <span
+            className={`canvas-area__layout-role ${layout.role === "item" ? "canvas-area__layout-role--item" : layout.role === "both" ? "canvas-area__layout-role--both" : ""}`}
+          >
             {layout.role === "both"
               ? "Layout item + container"
               : `Layout ${layout.role}`}

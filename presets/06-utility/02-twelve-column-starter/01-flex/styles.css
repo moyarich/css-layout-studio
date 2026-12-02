@@ -41,14 +41,26 @@
   flex: 0 0 calc((100% - 20px) / 2);
 }
 
-.half-a { background: #e4dcf7; }
-.half-b { background: #f1dce5; }
+.half-a {
+  background: #e4dcf7;
+}
+.half-b {
+  background: #f1dce5;
+}
 
 .quarter-span {
   flex: 0 0 calc((100% - 60px) / 4);
 }
 
-.quarter-a { background: #dcecf7; }
-.quarter-b { background: #f7dfc8; }
-.quarter-c { background: #d8f1df; }
-.quarter-d { background: #e7def3; }
+.quarter-a {
+  background: #dcecf7;
+}
+.quarter-b {
+  background: #f7dfc8;
+}
+.quarter-c {
+  background: #d8f1df;
+}
+.quarter-d {
+  background: #e7def3;
+}

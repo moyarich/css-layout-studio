@@ -84,11 +84,21 @@
   padding: 16px;
 }
 
-.header { background: #f5f0c8; }
-.sidebar-left { background: #c8f2e4; }
-.article { background: #cfe4f7; }
-.sidebar-right { background: #dddaf5; }
-.footer { background: #f1dce5; }
+.header {
+  background: #f5f0c8;
+}
+.sidebar-left {
+  background: #c8f2e4;
+}
+.article {
+  background: #cfe4f7;
+}
+.sidebar-right {
+  background: #dddaf5;
+}
+.footer {
+  background: #f1dce5;
+}
 
 .sidebar-sticky {
   position: sticky;

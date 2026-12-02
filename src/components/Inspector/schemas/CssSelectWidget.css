@@ -55,8 +55,14 @@
 
 .css-select-trigger[aria-expanded="true"] {
   border-color: var(--inspector-focus-border, var(--ring));
-  background: var(--inspector-selected-background, color-mix(in srgb, var(--primary) 14%, var(--card)));
-  box-shadow: var(--inspector-focus-ring, 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent));
+  background: var(
+    --inspector-selected-background,
+    color-mix(in srgb, var(--primary) 14%, var(--card))
+  );
+  box-shadow: var(
+    --inspector-focus-ring,
+    0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent)
+  );
 }
 
 .css-select-trigger[aria-expanded="true"] svg {
@@ -65,7 +71,10 @@
 }
 
 .css-select-trigger:hover:not(:disabled) {
-  border-color: var(--inspector-hover-border, color-mix(in srgb, var(--primary) 46%, var(--border)));
+  border-color: var(
+    --inspector-hover-border,
+    color-mix(in srgb, var(--primary) 46%, var(--border))
+  );
   background: var(--inspector-hover-background, var(--accent));
   color: var(--inspector-hover-foreground, var(--accent-foreground));
 }
@@ -73,7 +82,10 @@
 .css-select-trigger:focus-visible {
   outline: none;
   border-color: var(--inspector-focus-border, var(--ring));
-  box-shadow: var(--inspector-focus-ring, 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent));
+  box-shadow: var(
+    --inspector-focus-ring,
+    0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent)
+  );
 }
 
 .css-select-trigger:disabled {
@@ -208,8 +220,14 @@
 }
 
 .css-select-options button[aria-selected="true"] {
-  border-color: var(--inspector-selected-border, color-mix(in srgb, var(--primary) 42%, var(--border)));
-  background: var(--inspector-selected-background, color-mix(in srgb, var(--primary) 14%, var(--card)));
+  border-color: var(
+    --inspector-selected-border,
+    color-mix(in srgb, var(--primary) 42%, var(--border))
+  );
+  background: var(
+    --inspector-selected-background,
+    color-mix(in srgb, var(--primary) 14%, var(--card))
+  );
   color: var(--inspector-selected-foreground, var(--foreground));
   font-weight: 700;
 }

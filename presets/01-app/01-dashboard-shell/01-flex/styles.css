@@ -53,9 +53,15 @@
   flex: 1 1 0;
 }
 
-.kpi-one { background: #cfe4f7; }
-.kpi-two { background: #f1dce5; }
-.kpi-three { background: #dddaf5; }
+.kpi-one {
+  background: #cfe4f7;
+}
+.kpi-two {
+  background: #f1dce5;
+}
+.kpi-three {
+  background: #dddaf5;
+}
 
 .content-row {
   /* The chart receives twice the horizontal space of Activity. */

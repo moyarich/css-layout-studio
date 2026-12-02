@@ -489,7 +489,7 @@ callbacks through props. The YAML frontmatter is exported as `frontmatter` by
     <SourceEditor sources={sources} mode="preview" targetTab="edit" />
   </WorkspacePanel>
   <WorkspacePanel id="edit" label="Edit files">
-    <SourceEditor sources={sources.filter(file => file.language === 'css')} />
+    <SourceEditor sources={sources.filter((file) => file.language === "css")} />
   </WorkspacePanel>
 </WorkspaceTabs>
 ```
@@ -514,12 +514,18 @@ selection, and folder exports follow that list. Each SourceEditor receives the
 list or subset to display explicitly:
 
 ```mdx
-import markup from './index.html?raw';
-import styles from './styles.css?raw';
+import markup from "./index.html?raw";
+import styles from "./styles.css?raw";
 
 export const sources = [
-  { name: 'index.html', code: markup, language: 'html', edit: true },
-  { name: 'styles.css', code: styles, language: 'css', edit: true, default: true },
+  { name: "index.html", code: markup, language: "html", edit: true },
+  {
+    name: "styles.css",
+    code: styles,
+    language: "css",
+    edit: true,
+    default: true,
+  },
 ];
 
 <SourceEditor sources={sources} />
@@ -534,8 +540,8 @@ preview's "Open source editor" action goes. There is no assumed Playground label
 
 ```mdx
 export const viewports = [
-  { id: 'wide', label: 'Wide', width: 1024, icon: 'desktop' },
-  { id: 'narrow', label: 'Narrow', width: 390, icon: 'phone' },
+  { id: "wide", label: "Wide", width: 1024, icon: "desktop" },
+  { id: "narrow", label: "Narrow", width: 390, icon: "phone" },
 ];
 
 <LivePreview

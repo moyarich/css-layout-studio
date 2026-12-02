@@ -192,7 +192,6 @@ function initializeLayoutMetadata(shadow: ShadowRoot) {
       if (layout.parentContainerKind)
         element.dataset.layoutItem = layout.parentContainerKind;
       else delete element.dataset.layoutItem;
-
     });
 }
 

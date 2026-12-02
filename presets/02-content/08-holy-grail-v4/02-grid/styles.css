@@ -23,7 +23,6 @@
   overflow: hidden;
 }
 
-
 /* Shared region surfaces */
 .header,
 .sidebar-left,
@@ -45,7 +44,10 @@
   background: #f5f0c8;
 }
 
-.header nav { color: #5e6470; font-size: 12px; }
+.header nav {
+  color: #5e6470;
+  font-size: 12px;
+}
 
 /* Documentation navigation */
 .sidebar-left {
@@ -72,7 +74,9 @@
   font-weight: 700;
 }
 
-.nav-spacer { min-height: 75vh; }
+.nav-spacer {
+  min-height: 75vh;
+}
 
 /* Scrollable document */
 .article {
@@ -86,12 +90,26 @@
   background: #ffffff;
 }
 
-.document h1 { margin: 6px 0 10px; }
-.document p { color: #5e6470; line-height: 1.6; }
-.document section { padding: 18px 0; border-top: 1px solid #d7dce5; }
-.document section h2 { margin: 0 0 8px; }
-.document code { color: #5065d6; }
-.article-spacer { min-height: 70vh; }
+.document h1 {
+  margin: 6px 0 10px;
+}
+.document p {
+  color: #5e6470;
+  line-height: 1.6;
+}
+.document section {
+  padding: 18px 0;
+  border-top: 1px solid #d7dce5;
+}
+.document section h2 {
+  margin: 0 0 8px;
+}
+.document code {
+  color: #5065d6;
+}
+.article-spacer {
+  min-height: 70vh;
+}
 
 .footer {
   margin-top: 16px;
