@@ -460,6 +460,20 @@ export function Preview({
               }
               Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
               outline.append(cell);
+              if (column < columns.length - 1 && gapX > 0) {
+                const gap = document.createElement("div");
+                gap.className = "studio-flex-gap";
+                gap.dataset.property = "column-gap";
+                Object.assign(gap.style, { left: x + width + "px", top: y + "px", width: gapX + "px", height: height + "px" });
+                outline.append(gap);
+              }
+              if (row < rows.length - 1 && gapY > 0) {
+                const gap = document.createElement("div");
+                gap.className = "studio-flex-gap";
+                gap.dataset.property = "row-gap";
+                Object.assign(gap.style, { left: x + "px", top: y + height + "px", width: width + "px", height: gapY + "px" });
+                outline.append(gap);
+              }
               x += width + gapX;
             });
             y += height + gapY;
@@ -482,6 +496,7 @@ export function Preview({
           if (crossEnd <= crossStart) continue;
           const gap = document.createElement("div");
           gap.className = "studio-flex-gap";
+          gap.dataset.property = horizontal ? "column-gap" : "row-gap";
           Object.assign(gap.style, {
             left: (horizontal ? previous.right - rect.left : crossStart - rect.left) + "px",
             top: (horizontal ? crossStart - rect.top : previous.bottom - rect.top) + "px",
@@ -533,7 +548,7 @@ export function Preview({
     const down = (event: PointerEvent) => {
       suppressClick = false;
       if (event.button === 0 && event.altKey && !event.shiftKey && onEditProperty && selected) {
-        const band = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band")).find(node => {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band, .studio-flex-gap")).find(node => {
           const rect = node.getBoundingClientRect();
           return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
         });
@@ -567,7 +582,8 @@ export function Preview({
     const move = (event: PointerEvent) => {
       if (spacingDrag?.id === event.pointerId) {
         const side = spacingDrag.property.split("-")[1];
-        const delta = side === "left" ? spacingDrag.x - event.clientX :
+        const delta = spacingDrag.property === "column-gap" ? event.clientX - spacingDrag.x :
+          spacingDrag.property === "row-gap" ? event.clientY - spacingDrag.y : side === "left" ? spacingDrag.x - event.clientX :
           side === "right" ? event.clientX - spacingDrag.x :
           side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
         const direction = spacingDrag.property.startsWith("padding") ? -1 : 1;
