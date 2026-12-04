@@ -39,6 +39,7 @@ export function CanvasArea({
         <div className="canvas-area__selection-crumb">
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
+          <span title="Alt-click an element to select its parent">Alt + click: parent</span>
         </div>
         {layout?.showLayoutUi ? (
           <span
