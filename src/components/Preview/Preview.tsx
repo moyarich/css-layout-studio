@@ -427,6 +427,34 @@ export function Preview({
           });
         }
       }
+      if (style && ["flex", "inline-flex"].includes(style.display) &&
+          style.flexWrap === "nowrap" && style.writingMode === "horizontal-tb") {
+        const horizontal = style.flexDirection.startsWith("row");
+        const items = getLayoutItems(selected)
+          .map(item => item.getBoundingClientRect())
+          .filter(item => item.width > 0 && item.height > 0)
+          .sort((a, b) => horizontal ? a.left - b.left : a.top - b.top);
+        for (let i = 1; i < items.length; i++) {
+          const previous = items[i - 1], next = items[i];
+          const distance = horizontal ? next.left - previous.right : next.top - previous.bottom;
+          if (distance <= 0) continue;
+          const crossStart = horizontal ? Math.max(previous.top, next.top) : Math.max(previous.left, next.left);
+          const crossEnd = horizontal ? Math.min(previous.bottom, next.bottom) : Math.min(previous.right, next.right);
+          if (crossEnd <= crossStart) continue;
+          const gap = document.createElement("div");
+          gap.className = "studio-flex-gap";
+          Object.assign(gap.style, {
+            left: (horizontal ? previous.right - rect.left : crossStart - rect.left) + "px",
+            top: (horizontal ? crossStart - rect.top : previous.bottom - rect.top) + "px",
+            width: (horizontal ? distance : crossEnd - crossStart) + "px",
+            height: (horizontal ? crossEnd - crossStart : distance) + "px",
+          });
+          const measure = document.createElement("span");
+          measure.textContent = Math.round(distance) + " px";
+          gap.append(measure);
+          outline.append(gap);
+        }
+      }
       const label = document.createElement("span");
       label.className = "studio-selection-size";
       label.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
