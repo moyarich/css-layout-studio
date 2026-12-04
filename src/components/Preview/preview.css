@@ -137,3 +137,11 @@
     color-mix(in srgb, var(--layout-role-item) 20%, transparent) 0 2px,
     transparent 2px 6px);
 }
+
+.studio-grid-cell {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--layout-selection) 65%, transparent);
+  background: color-mix(in srgb, var(--layout-selection) 4%, transparent);
+  pointer-events: none;
+}
