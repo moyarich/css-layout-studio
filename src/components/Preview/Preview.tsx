@@ -495,7 +495,59 @@ export function Preview({
     window.addEventListener("resize", schedule);
     schedule();
 
+    const cellAt = (event: MouseEvent) =>
+      Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
+        const bounds = node.getBoundingClientRect();
+        return event.clientX >= bounds.left && event.clientX < bounds.right &&
+          event.clientY >= bounds.top && event.clientY < bounds.bottom;
+      });
+    let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
+    let suppressClick = false;
+    const down = (event: PointerEvent) => {
+      suppressClick = false;
+      if (event.button !== 0 || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const cell = cellAt(event);
+      if (!cell) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+        anchor: cell.dataset.row + ":" + cell.dataset.column,
+        previous: activeCell, previousEnd: rangeEnd };
+      event.preventDefault();
+      host.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
+      suppressClick = true;
+      activeCell = drag.anchor;
+      const cell = cellAt(event);
+      if (cell) rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      schedule();
+    };
+    const finish = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      if (event.type === "pointercancel") {
+        activeCell = drag.previous;
+        rangeEnd = drag.previousEnd;
+      } else if (!suppressClick) {
+        activeCell = activeCell === drag.anchor && !rangeEnd ? null : drag.anchor;
+        rangeEnd = null;
+      }
+      suppressClick = true;
+      drag = null;
+      if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+      schedule();
+    };
+    host.addEventListener("pointerdown", down);
+    host.addEventListener("pointermove", move);
+    host.addEventListener("pointerup", finish);
+    host.addEventListener("pointercancel", finish);
     const clickHandler = (event: Event) => {
+      if (suppressClick) {
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event instanceof MouseEvent && event.shiftKey && selected) {
         const cell = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
           const bounds = node.getBoundingClientRect();
@@ -537,6 +589,11 @@ export function Preview({
 
     return () => {
       shadow.removeEventListener("click", clickHandler);
+      host.removeEventListener("pointerdown", down);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerup", finish);
+      host.removeEventListener("pointercancel", finish);
+      if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
       shadow.removeEventListener("pointermove", hover);
       host.removeEventListener("pointerleave", leave);
       window.removeEventListener("scroll", schedule, true);
