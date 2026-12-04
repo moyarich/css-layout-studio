@@ -549,6 +549,7 @@ export function Preview({
     let suppressClick = false;
     const down = (event: PointerEvent) => {
       suppressClick = false;
+      if (event.button === 0) host.focus({ preventScroll: true });
       if (event.button === 0 && !event.shiftKey && onEditProperty && selected) {
         const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
@@ -712,9 +713,31 @@ export function Preview({
       onSelect(id);
     };
 
+    const keyHandler = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (spacingDrag) {
+        const edit = spacingDrag;
+        spacingDrag = null;
+        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
+        else selected?.style.removeProperty(edit.property);
+        if (host.hasPointerCapture(edit.id)) host.releasePointerCapture(edit.id);
+      }
+      if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
+      if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
+      drag = null;
+      marquee = null;
+      activeCell = null;
+      rangeEnd = null;
+      additional.clear();
+      suppressClick = true;
+      event.preventDefault();
+      schedule();
+    };
+    host.addEventListener("keydown", keyHandler);
     shadow.addEventListener("click", clickHandler);
 
     return () => {
+      host.removeEventListener("keydown", keyHandler);
       shadow.removeEventListener("click", clickHandler);
       host.removeEventListener("pointerdown", down);
       host.removeEventListener("pointermove", move);
@@ -738,5 +761,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperty, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" />;
 }
