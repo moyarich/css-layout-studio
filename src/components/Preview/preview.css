@@ -186,3 +186,15 @@
   background: color-mix(in srgb, var(--layout-selection) 12%, transparent);
   pointer-events: none;
 }
+
+.studio-drag-measurement {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  background: #6d28d9;
+  color: white;
+  padding: 4px 7px;
+  border-radius: 4px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
