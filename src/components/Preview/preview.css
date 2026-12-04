@@ -80,135 +80,45 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* Hover and Selection
-   ========================================================================== */
-
-[data-editor-id]:not(.preview-selected):hover {
-  outline: 1px solid
-    color-mix(in srgb, var(--layout-role-container) 75%, transparent) !important;
-  outline-offset: -1px;
-  box-shadow: inset 0 0 0 9999px
-    color-mix(in srgb, var(--layout-role-container) 5%, transparent);
-  cursor: pointer;
-}
-
-[data-editor-id].preview-selected {
-  outline: 2px solid var(--layout-selection) !important;
-  outline-offset: 2px;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--layout-selection) 26%, transparent),
-    0 0 22px color-mix(in srgb, var(--layout-selection) 32%, transparent) !important;
-}
-
-/* Selected Role Badge
-   ========================================================================== */
-
-[data-editor-id].preview-selected::before {
-  content: attr(data-layout-role);
+/* Canvas selection chrome is separate from authored elements. */
+:host { position: relative; }
+[data-editor-id] { cursor: pointer; }
+.studio-selection-overlay {
   position: absolute;
-  z-index: 2147483647;
-  top: -15px;
-  right: 8px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--preview-badge-border);
-  background: var(--preview-badge-background);
-  color: var(--preview-badge-foreground);
-  box-shadow:
-    var(--preview-badge-shadow),
-    inset 0 1px 0
-      color-mix(in srgb, var(--preview-badge-foreground) 18%, transparent);
-  font:
-    700 9px/1.4 ui-sans-serif,
-    system-ui,
-    sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  pointer-events: none;
-  isolation: isolate;
-}
-
-[data-editor-id][data-layout-role="none"].preview-selected::before {
-  display: none;
-}
-
-/* Selected Layout Roles
-   ========================================================================== 
- *
- * Selected element establishes layout for children.
- */
-[data-editor-id].preview-layout-container {
-  outline-color: var(--layout-role-container) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--layout-role-container) 25%, transparent),
-    0 0 24px color-mix(in srgb, var(--layout-role-container) 26%, transparent) !important;
-}
-
-/*
- * Selected element participates in its parent's
- * flex/grid layout.
- */
-[data-editor-id].preview-layout-item {
-  outline-color: var(--layout-role-item) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--layout-role-item) 25%, transparent),
-    0 0 24px color-mix(in srgb, var(--layout-role-item) 25%, transparent) !important;
-}
-
-/*
- * The element is both:
- *
- * - a flex/grid item
- * - a flex/grid container
- */
-[data-editor-id].preview-layout-both {
-  outline-color: var(--layout-role-both) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--layout-role-both) 28%, transparent),
-    0 0 26px color-mix(in srgb, var(--layout-role-both) 30%, transparent) !important;
-}
-
-/* Related Parent and Sibling Elements
-   ========================================================================== */
-
-.preview-layout-parent {
-  outline: 1px dashed
-    color-mix(in srgb, var(--layout-role-item) 85%, transparent) !important;
-  outline-offset: 6px;
-}
-
-[data-editor-id].preview-related-item {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--layout-role-container) 55%, transparent);
-}
-
-[data-editor-id].preview-related-item::before {
-  content: "";
-  position: absolute;
-  z-index: 2147483646;
   inset: 0;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--layout-role-container) 8%, transparent),
-    color-mix(in srgb, var(--layout-selection) 5%, transparent)
-  );
+  pointer-events: none;
+  z-index: 2147483647;
+}
+.studio-selection-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--layout-selection);
   pointer-events: none;
 }
-
-/* Layout Container Children
-   ========================================================================== 
- *
- * Subtle visual indication of the children belonging
- * to the currently selected layout container.
- */
-[data-layout-container="flex"] > [data-editor-id],
-[data-layout-container="inline-flex"] > [data-editor-id] {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--layout-role-container) 18%, transparent);
+.studio-selection-box.is-hovered { border-color: var(--layout-selection); }
+.studio-selection-box.is-parent { border-style: dashed; opacity: .65; }
+.studio-selection-box.is-child { border-style: dashed; opacity: .45; }
+.studio-selection-box.is-selected { border-width: 2px; }
+.studio-selection-corner {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--card);
+  border: 1px solid var(--layout-selection);
 }
-
-[data-layout-container="grid"] > [data-editor-id],
-[data-layout-container="inline-grid"] > [data-editor-id] {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--layout-role-both) 18%, transparent);
+.studio-selection-corner.tl { top: -4px; left: -4px; }
+.studio-selection-corner.tr { top: -4px; right: -4px; }
+.studio-selection-corner.bl { bottom: -4px; left: -4px; }
+.studio-selection-corner.br { bottom: -4px; right: -4px; }
+.studio-selection-size {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: var(--layout-selection);
+  color: var(--primary-foreground);
+  font: 600 11px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
 }
