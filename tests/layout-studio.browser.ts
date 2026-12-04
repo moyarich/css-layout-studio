@@ -158,6 +158,23 @@ try {
     true,
   );
   await previewNode.dispose();
+  // Canvas chrome must not become part of the authored preview.
+  const canvasHost = page.locator(".preview-shadow-host");
+  const gridContainer = canvasHost.locator(".container[data-editor-id]");
+  await gridContainer.click({ position: { x: 4, y: 4 } });
+  await canvasHost.locator(".studio-selection-box.is-selected").waitFor({ state: "attached" });
+  assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
+  const gridCells = canvasHost.locator(".studio-grid-cell");
+  await gridCells.first().waitFor({ state: "attached" });
+  const firstCell = (await gridCells.first().boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
+  await page.keyboard.up("Shift");
+  await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  await canvasHost.focus();
+  await page.keyboard.press("Escape");
+  await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "detached" });
+
   await page
     .getByRole("searchbox", { name: "Search inspector properties" })
     .fill("top border width");
