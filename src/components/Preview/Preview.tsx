@@ -22,6 +22,7 @@ type Props = {
   theme: EditorTheme;
 
   onSelect: (id: EditorNodeId) => void;
+  onEditProperty?: (property: string, value: string) => void;
 
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
@@ -266,6 +267,7 @@ export function Preview({
   selectedId,
   theme,
   onSelect,
+  onEditProperty,
   onSelectedElement,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -392,6 +394,7 @@ export function Preview({
           const node = document.createElement("div");
           node.className = "studio-box-band " + kind;
           node.dataset.side = side;
+          node.dataset.property = kind + "-" + side;
           Object.assign(node.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
           outline.append(node);
         };
@@ -521,6 +524,21 @@ export function Preview({
     let suppressClick = false;
     const down = (event: PointerEvent) => {
       suppressClick = false;
+      if (event.button === 0 && event.altKey && !event.shiftKey && onEditProperty && selected) {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band")).find(node => {
+          const rect = node.getBoundingClientRect();
+          return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
+        });
+        const property = band?.dataset.property;
+        if (property) {
+          const value = getComputedStyleForElement(selected)?.getPropertyValue(property) ?? "";
+          const next = window.prompt("Edit " + property, value);
+          event.preventDefault();
+          suppressClick = true;
+          if (next?.trim() && CSS.supports(property, next.trim())) onEditProperty(property, next.trim());
+          return;
+        }
+      }
       if (event.button === 0 && event.altKey && event.shiftKey) {
         marquee = { id: event.pointerId, x: event.clientX, y: event.clientY, endX: event.clientX, endY: event.clientY };
         event.preventDefault();
@@ -661,7 +679,7 @@ export function Preview({
       cancelAnimationFrame(frame);
       overlay.remove();
     };
-  }, [html, css, selectedId, theme, onSelect, onSelectedElement]);
+  }, [html, css, selectedId, theme, onSelect, onEditProperty, onSelectedElement]);
 
   return <div ref={hostRef} className="preview-shadow-host" />;
 }
