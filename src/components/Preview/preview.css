@@ -175,3 +175,14 @@
   font: 600 11px/1.2 system-ui, sans-serif;
   text-align: center;
 }
+
+.studio-selection-box.is-additional {
+  border-width: 2px;
+  background: color-mix(in srgb, var(--layout-selection) 8%, transparent);
+}
+.studio-marquee {
+  position: absolute;
+  border: 1px solid var(--layout-selection);
+  background: color-mix(in srgb, var(--layout-selection) 12%, transparent);
+  pointer-events: none;
+}
