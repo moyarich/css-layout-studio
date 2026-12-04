@@ -122,3 +122,18 @@
   font: 600 11px/1.2 system-ui, sans-serif;
   white-space: nowrap;
 }
+
+.studio-box-band {
+  position: absolute;
+  pointer-events: none;
+}
+.studio-box-band.padding {
+  background: color-mix(in srgb, var(--layout-role-container) 15%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--layout-role-container) 45%, transparent);
+  outline-offset: -1px;
+}
+.studio-box-band.margin {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--layout-role-item) 20%, transparent) 0 2px,
+    transparent 2px 6px);
+}
