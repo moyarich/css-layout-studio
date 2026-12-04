@@ -339,6 +339,7 @@ export function Preview({
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
     let activeCell: string | null = null;
+    let rangeEnd: string | null = null;
     let frame = 0;
     const draw = () => {
       overlay.replaceChildren();
@@ -421,7 +422,12 @@ export function Preview({
               cell.dataset.row = String(row + 1);
               cell.dataset.column = String(column + 1);
               const key = `${row + 1}:${column + 1}`;
-              if (activeCell === key) {
+              const anchor = activeCell?.split(":").map(Number);
+              const end = rangeEnd?.split(":").map(Number) ?? anchor;
+              const inRange = anchor && end &&
+                row + 1 >= Math.min(anchor[0], end[0]) && row + 1 <= Math.max(anchor[0], end[0]) &&
+                column + 1 >= Math.min(anchor[1], end[1]) && column + 1 <= Math.max(anchor[1], end[1]);
+              if (activeCell === key || inRange) {
                 cell.classList.add("is-active");
                 cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
               }
@@ -500,7 +506,13 @@ export function Preview({
           event.preventDefault();
           event.stopPropagation();
           const key = cell.dataset.row + ":" + cell.dataset.column;
-          activeCell = activeCell === key ? null : key;
+          if (event.ctrlKey || event.metaKey) {
+            activeCell ??= key;
+            rangeEnd = key;
+          } else {
+            activeCell = activeCell === key && !rangeEnd ? null : key;
+            rangeEnd = null;
+          }
           schedule();
           return;
         }
