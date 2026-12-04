@@ -393,6 +393,40 @@ export function Preview({
         band("margin", "left", -ml, 0, ml, h);
         band("margin", "right", w, 0, mr, h);
       }
+      // Resolved grid tracks are expressed in pixels by the browser.
+      if (style && (style.display === "grid" || style.display === "inline-grid")) {
+        const tracks = (value: string) => {
+          const tokens = value.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
+          return tokens.every(token => /^\d+(?:\.\d+)?px$/.test(token))
+            ? tokens.map(parseFloat) : [];
+        };
+        const columns = tracks(style.gridTemplateColumns);
+        const rows = tracks(style.gridTemplateRows);
+        const gapX = parseFloat(style.columnGap) || 0;
+        const gapY = parseFloat(style.rowGap) || 0;
+        const startX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+        const startY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
+        // Avoid misleading guides for distributed or reversed track alignment.
+        const simple = (value: string) => ["normal", "start", "stretch"].includes(value);
+        if (columns.length && rows.length && columns.length * rows.length <= 400 &&
+            style.direction === "ltr" && style.writingMode === "horizontal-tb" &&
+            simple(style.justifyContent) && simple(style.alignContent)) {
+          let y = startY;
+          rows.forEach((height, row) => {
+            let x = startX;
+            columns.forEach((width, column) => {
+              const cell = document.createElement("div");
+              cell.className = "studio-grid-cell";
+              cell.dataset.row = String(row + 1);
+              cell.dataset.column = String(column + 1);
+              Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+              outline.append(cell);
+              x += width + gapX;
+            });
+            y += height + gapY;
+          });
+        }
+      }
       const label = document.createElement("span");
       label.className = "studio-selection-size";
       label.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
