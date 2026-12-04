@@ -340,6 +340,8 @@ export function Preview({
     let hovered: HTMLElement | null = null;
     let activeCell: string | null = null;
     let rangeEnd: string | null = null;
+    const additional = new Set<HTMLElement>();
+    let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     let frame = 0;
     const draw = () => {
       overlay.replaceChildren();
@@ -359,6 +361,20 @@ export function Preview({
         return node;
       };
       if (hovered && hovered !== selected) box(hovered, "is-hovered");
+      for (const item of additional) {
+        if (item !== selected && item.isConnected) box(item, "is-additional");
+      }
+      if (marquee) {
+        const region = document.createElement("div");
+        region.className = "studio-marquee";
+        Object.assign(region.style, {
+          left: Math.min(marquee.x, marquee.endX) - origin.left + "px",
+          top: Math.min(marquee.y, marquee.endY) - origin.top + "px",
+          width: Math.abs(marquee.endX - marquee.x) + "px",
+          height: Math.abs(marquee.endY - marquee.y) + "px",
+        });
+        overlay.append(region);
+      }
       if (!selected) return;
       const parent = selected.parentElement?.closest<HTMLElement>("[data-editor-id]");
       if (parent) box(parent, "is-parent");
@@ -505,6 +521,13 @@ export function Preview({
     let suppressClick = false;
     const down = (event: PointerEvent) => {
       suppressClick = false;
+      if (event.button === 0 && event.altKey && event.shiftKey) {
+        marquee = { id: event.pointerId, x: event.clientX, y: event.clientY, endX: event.clientX, endY: event.clientY };
+        event.preventDefault();
+        host.setPointerCapture(event.pointerId);
+        schedule();
+        return;
+      }
       if (event.button !== 0 || !event.shiftKey || event.ctrlKey || event.metaKey) return;
       const cell = cellAt(event);
       if (!cell) return;
@@ -515,6 +538,12 @@ export function Preview({
       host.setPointerCapture(event.pointerId);
     };
     const move = (event: PointerEvent) => {
+      if (marquee?.id === event.pointerId) {
+        marquee.endX = event.clientX;
+        marquee.endY = event.clientY;
+        schedule();
+        return;
+      }
       if (!drag || drag.id !== event.pointerId) return;
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
       suppressClick = true;
@@ -524,6 +553,25 @@ export function Preview({
       schedule();
     };
     const finish = (event: PointerEvent) => {
+      if (marquee?.id === event.pointerId) {
+        if (event.type !== "pointercancel") {
+          const left = Math.min(marquee.x, event.clientX), right = Math.max(marquee.x, event.clientX);
+          const top = Math.min(marquee.y, event.clientY), bottom = Math.max(marquee.y, event.clientY);
+          additional.clear();
+          if (right - left >= 4 && bottom - top >= 4) {
+            const matches = Array.from(shadow.querySelectorAll<HTMLElement>("[data-editor-id]")).filter(item => {
+              const bounds = item.getBoundingClientRect();
+              return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
+            });
+            matches.filter(item => !matches.some(parent => parent !== item && parent.contains(item))).forEach(item => additional.add(item));
+          }
+        }
+        marquee = null;
+        suppressClick = true;
+        if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+        schedule();
+        return;
+      }
       if (!drag || drag.id !== event.pointerId) return;
       if (event.type === "pointercancel") {
         activeCell = drag.previous;
@@ -572,6 +620,16 @@ export function Preview({
       const target = findEditorElementFromEvent(event);
 
       if (!target) return;
+      if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (additional.has(target)) additional.delete(target);
+        else additional.add(target);
+        schedule();
+        return;
+      }
+      additional.clear();
+      schedule();
 
       const parent = target.parentElement?.closest<HTMLElement>("[data-editor-id]");
       const chosen = event instanceof MouseEvent && event.altKey && parent ? parent : target;
@@ -594,6 +652,7 @@ export function Preview({
       host.removeEventListener("pointerup", finish);
       host.removeEventListener("pointercancel", finish);
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
+      if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
       shadow.removeEventListener("pointermove", hover);
       host.removeEventListener("pointerleave", leave);
       window.removeEventListener("scroll", schedule, true);
