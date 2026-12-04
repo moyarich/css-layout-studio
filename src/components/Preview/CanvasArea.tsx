@@ -40,6 +40,7 @@ export function CanvasArea({
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
           <span title="Alt-click an element to select its parent">Alt + click: parent</span>
+          {layout?.containerKind?.includes("grid") && <span>Shift + click: grid cell</span>}
         </div>
         {layout?.showLayoutUi ? (
           <span
