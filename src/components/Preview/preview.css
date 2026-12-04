@@ -191,10 +191,12 @@
   position: absolute;
   z-index: 10;
   pointer-events: none;
-  background: #6d28d9;
-  color: white;
+  background: var(--layout-selection);
+  color: var(--primary-foreground);
   padding: 4px 7px;
   border-radius: 4px;
   font: 600 11px/1.2 system-ui, sans-serif;
   white-space: nowrap;
 }
+
+:host(:focus-visible) { outline: 2px solid var(--layout-selection); outline-offset: 3px; }
