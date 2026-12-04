@@ -344,7 +344,7 @@ export function Preview({
     let rangeEnd: string | null = null;
     const additional = new Set<HTMLElement>();
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
-    let spacingDrag: { id: number; property: string; initial: number; x: number; y: number; value: number } | null = null;
+    let spacingDrag: { id: number; property: string; initial: number; x: number; y: number; value: number; original: string; priority: string } | null = null;
     let frame = 0;
     const draw = () => {
       overlay.replaceChildren();
@@ -541,7 +541,7 @@ export function Preview({
         if (property) {
           const value = getComputedStyleForElement(selected)?.getPropertyValue(property) ?? "";
           const initial = parseFloat(value) || 0;
-          spacingDrag = { id: event.pointerId, property, initial, x: event.clientX, y: event.clientY, value: initial };
+          spacingDrag = { id: event.pointerId, property, initial, x: event.clientX, y: event.clientY, value: initial, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
           event.preventDefault();
           host.setPointerCapture(event.pointerId);
           schedule();
@@ -572,6 +572,7 @@ export function Preview({
           side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
         const direction = spacingDrag.property.startsWith("padding") ? -1 : 1;
         spacingDrag.value = Math.max(0, Math.round(spacingDrag.initial + direction * delta));
+        selected?.style.setProperty(spacingDrag.property, spacingDrag.value + "px", "important");
         schedule();
         return;
       }
@@ -593,6 +594,8 @@ export function Preview({
       if (spacingDrag?.id === event.pointerId) {
         const edit = spacingDrag;
         spacingDrag = null;
+        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
+        else selected?.style.removeProperty(edit.property);
         schedule();
         suppressClick = true;
         if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
@@ -699,7 +702,11 @@ export function Preview({
       host.removeEventListener("pointerup", finish);
       host.removeEventListener("pointercancel", finish);
 
-      if (spacingDrag && host.hasPointerCapture(spacingDrag.id)) host.releasePointerCapture(spacingDrag.id);
+      if (spacingDrag) {
+        if (spacingDrag.original) selected?.style.setProperty(spacingDrag.property, spacingDrag.original, spacingDrag.priority);
+        else selected?.style.removeProperty(spacingDrag.property);
+        if (host.hasPointerCapture(spacingDrag.id)) host.releasePointerCapture(spacingDrag.id);
+      }
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
       if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
       shadow.removeEventListener("pointermove", hover);
