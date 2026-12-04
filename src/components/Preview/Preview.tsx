@@ -338,6 +338,7 @@ export function Preview({
     overlay.setAttribute("aria-hidden", "true");
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
+    let activeCell: string | null = null;
     let frame = 0;
     const draw = () => {
       overlay.replaceChildren();
@@ -419,6 +420,11 @@ export function Preview({
               cell.className = "studio-grid-cell";
               cell.dataset.row = String(row + 1);
               cell.dataset.column = String(column + 1);
+              const key = `${row + 1}:${column + 1}`;
+              if (activeCell === key) {
+                cell.classList.add("is-active");
+                cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
+              }
               Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
               outline.append(cell);
               x += width + gapX;
@@ -484,6 +490,21 @@ export function Preview({
     schedule();
 
     const clickHandler = (event: Event) => {
+      if (event instanceof MouseEvent && event.shiftKey && selected) {
+        const cell = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
+          const bounds = node.getBoundingClientRect();
+          return event.clientX >= bounds.left && event.clientX < bounds.right &&
+            event.clientY >= bounds.top && event.clientY < bounds.bottom;
+        });
+        if (cell) {
+          event.preventDefault();
+          event.stopPropagation();
+          const key = cell.dataset.row + ":" + cell.dataset.column;
+          activeCell = activeCell === key ? null : key;
+          schedule();
+          return;
+        }
+      }
       const target = findEditorElementFromEvent(event);
 
       if (!target) return;
