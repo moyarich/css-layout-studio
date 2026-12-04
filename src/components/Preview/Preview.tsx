@@ -522,6 +522,7 @@ export function Preview({
       });
     let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
     let suppressClick = false;
+    let spacingDrag: { id: number; property: string; initial: number; x: number; y: number; value: number } | null = null;
     const down = (event: PointerEvent) => {
       suppressClick = false;
       if (event.button === 0 && event.altKey && !event.shiftKey && onEditProperty && selected) {
@@ -532,10 +533,10 @@ export function Preview({
         const property = band?.dataset.property;
         if (property) {
           const value = getComputedStyleForElement(selected)?.getPropertyValue(property) ?? "";
-          const next = window.prompt("Edit " + property, value);
+          const initial = parseFloat(value) || 0;
+          spacingDrag = { id: event.pointerId, property, initial, x: event.clientX, y: event.clientY, value: initial };
           event.preventDefault();
-          suppressClick = true;
-          if (next?.trim() && CSS.supports(property, next.trim())) onEditProperty(property, next.trim());
+          host.setPointerCapture(event.pointerId);
           return;
         }
       }
@@ -556,6 +557,16 @@ export function Preview({
       host.setPointerCapture(event.pointerId);
     };
     const move = (event: PointerEvent) => {
+      if (spacingDrag?.id === event.pointerId) {
+        const side = spacingDrag.property.split("-")[1];
+        const delta = side === "left" ? spacingDrag.x - event.clientX :
+          side === "right" ? event.clientX - spacingDrag.x :
+          side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
+        const direction = spacingDrag.property.startsWith("padding") ? -1 : 1;
+        spacingDrag.value = Math.max(0, Math.round(spacingDrag.initial + direction * delta));
+        host.title = spacingDrag.property + ": " + spacingDrag.value + "px";
+        return;
+      }
       if (marquee?.id === event.pointerId) {
         marquee.endX = event.clientX;
         marquee.endY = event.clientY;
@@ -571,6 +582,16 @@ export function Preview({
       schedule();
     };
     const finish = (event: PointerEvent) => {
+      if (spacingDrag?.id === event.pointerId) {
+        const edit = spacingDrag;
+        spacingDrag = null;
+        host.removeAttribute("title");
+        suppressClick = true;
+        if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+        if (event.type !== "pointercancel" && edit.value !== edit.initial)
+          onEditProperty?.(edit.property, edit.value + "px");
+        return;
+      }
       if (marquee?.id === event.pointerId) {
         if (event.type !== "pointercancel") {
           const left = Math.min(marquee.x, event.clientX), right = Math.max(marquee.x, event.clientX);
@@ -669,6 +690,8 @@ export function Preview({
       host.removeEventListener("pointermove", move);
       host.removeEventListener("pointerup", finish);
       host.removeEventListener("pointercancel", finish);
+      host.removeAttribute("title");
+      if (spacingDrag && host.hasPointerCapture(spacingDrag.id)) host.releasePointerCapture(spacingDrag.id);
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
       if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
       shadow.removeEventListener("pointermove", hover);
