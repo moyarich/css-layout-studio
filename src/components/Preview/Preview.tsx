@@ -366,6 +366,33 @@ export function Preview({
       const outline = box(selected, "is-selected");
       if (!outline) return;
       const rect = selected.getBoundingClientRect();
+      const style = getComputedStyleForElement(selected);
+      if (style) {
+        const px = (value: string) => Math.max(0, parseFloat(value) || 0);
+        const band = (kind: string, side: string, x: number, y: number, width: number, height: number) => {
+          if (width <= 0 || height <= 0) return;
+          const node = document.createElement("div");
+          node.className = "studio-box-band " + kind;
+          node.dataset.side = side;
+          Object.assign(node.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+          outline.append(node);
+        };
+        const w = rect.width, h = rect.height;
+        const t = px(style.paddingTop), r = px(style.paddingRight);
+        const b = px(style.paddingBottom), l = px(style.paddingLeft);
+        const bt = px(style.borderTopWidth), br = px(style.borderRightWidth);
+        const bb = px(style.borderBottomWidth), bl = px(style.borderLeftWidth);
+        band("padding", "top", bl, bt, w - bl - br, t);
+        band("padding", "bottom", bl, h - bb - b, w - bl - br, b);
+        band("padding", "left", bl, bt + t, l, h - bt - bb - t - b);
+        band("padding", "right", w - br - r, bt + t, r, h - bt - bb - t - b);
+        const mt = px(style.marginTop), mr = px(style.marginRight);
+        const mb = px(style.marginBottom), ml = px(style.marginLeft);
+        band("margin", "top", -ml, -mt, w + ml + mr, mt);
+        band("margin", "bottom", -ml, h, w + ml + mr, mb);
+        band("margin", "left", -ml, 0, ml, h);
+        band("margin", "right", w, 0, mr, h);
+      }
       const label = document.createElement("span");
       label.className = "studio-selection-size";
       label.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
