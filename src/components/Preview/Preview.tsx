@@ -332,12 +332,76 @@ export function Preview({
       onSelectedElement(null);
     }
 
+    // Draw editor chrome outside the authored document, so it never affects layout.
+    const overlay = document.createElement("div");
+    overlay.className = "studio-selection-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    shadow.append(overlay);
+    let hovered: HTMLElement | null = null;
+    let frame = 0;
+    const draw = () => {
+      overlay.replaceChildren();
+      const origin = host.getBoundingClientRect();
+      const box = (element: HTMLElement, kind: string) => {
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const node = document.createElement("div");
+        node.className = "studio-selection-box " + kind;
+        Object.assign(node.style, {
+          left: `${rect.left - origin.left}px`,
+          top: `${rect.top - origin.top}px`,
+          width: `${rect.width}px`,
+          height: `${rect.height}px`,
+        });
+        overlay.append(node);
+        return node;
+      };
+      if (hovered && hovered !== selected) box(hovered, "is-hovered");
+      if (!selected) return;
+      const parent = selected.parentElement?.closest<HTMLElement>("[data-editor-id]");
+      if (parent) box(parent, "is-parent");
+      if (getLayoutKind(selected)) {
+        getLayoutItems(selected).forEach(item => box(item, "is-child"));
+      }
+      const outline = box(selected, "is-selected");
+      if (!outline) return;
+      const rect = selected.getBoundingClientRect();
+      const label = document.createElement("span");
+      label.className = "studio-selection-size";
+      label.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      outline.append(label);
+      for (const corner of ["tl", "tr", "bl", "br"]) {
+        const marker = document.createElement("i");
+        marker.className = "studio-selection-corner " + corner;
+        outline.append(marker);
+      }
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(draw);
+    };
+    const hover = (event: Event) => {
+      hovered = findEditorElementFromEvent(event);
+      schedule();
+    };
+    const leave = () => { hovered = null; schedule(); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(host);
+    if (selected) observer.observe(selected);
+    shadow.addEventListener("pointermove", hover);
+    host.addEventListener("pointerleave", leave);
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    schedule();
+
     const clickHandler = (event: Event) => {
       const target = findEditorElementFromEvent(event);
 
       if (!target) return;
 
-      const id = target.getAttribute("data-editor-id") as EditorNodeId | null;
+      const parent = target.parentElement?.closest<HTMLElement>("[data-editor-id]");
+      const chosen = event instanceof MouseEvent && event.altKey && parent ? parent : target;
+      const id = chosen.getAttribute("data-editor-id") as EditorNodeId | null;
 
       if (!id) return;
 
@@ -351,6 +415,13 @@ export function Preview({
 
     return () => {
       shadow.removeEventListener("click", clickHandler);
+      shadow.removeEventListener("pointermove", hover);
+      host.removeEventListener("pointerleave", leave);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      overlay.remove();
     };
   }, [html, css, selectedId, theme, onSelect, onSelectedElement]);
 
