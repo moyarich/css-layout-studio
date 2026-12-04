@@ -516,6 +516,8 @@ export function Preview({
       for (const corner of ["tl", "tr", "bl", "br"]) {
         const marker = document.createElement("i");
         marker.className = "studio-selection-corner " + corner;
+        if (corner === "tr") marker.dataset.property = "width";
+        if (corner === "bl") marker.dataset.property = "height";
         outline.append(marker);
       }
     };
@@ -547,8 +549,8 @@ export function Preview({
     let suppressClick = false;
     const down = (event: PointerEvent) => {
       suppressClick = false;
-      if (event.button === 0 && event.altKey && !event.shiftKey && onEditProperty && selected) {
-        const band = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band, .studio-flex-gap")).find(node => {
+      if (event.button === 0 && !event.shiftKey && onEditProperty && selected) {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
           return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
         });
@@ -582,7 +584,8 @@ export function Preview({
     const move = (event: PointerEvent) => {
       if (spacingDrag?.id === event.pointerId) {
         const side = spacingDrag.property.split("-")[1];
-        const delta = spacingDrag.property === "column-gap" ? event.clientX - spacingDrag.x :
+        const delta = spacingDrag.property === "width" ? event.clientX - spacingDrag.x :
+          spacingDrag.property === "height" ? event.clientY - spacingDrag.y : spacingDrag.property === "column-gap" ? event.clientX - spacingDrag.x :
           spacingDrag.property === "row-gap" ? event.clientY - spacingDrag.y : side === "left" ? spacingDrag.x - event.clientX :
           side === "right" ? event.clientX - spacingDrag.x :
           side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
