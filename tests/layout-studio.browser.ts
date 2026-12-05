@@ -225,7 +225,11 @@ try {
   assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
 
   // Losing pointer capture must roll back the temporary inline resize.
-  const interruptedCorner = (await corner.boundingBox())!;
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await corner.waitFor({ state: "visible" });
+  const interruptedCorner = await corner.boundingBox();
+  assert.ok(interruptedCorner, "Expected a rendered resize corner after cancellation");
   await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2, interruptedCorner.y + interruptedCorner.height / 2);
   await page.mouse.down();
   await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 15, interruptedCorner.y + interruptedCorner.height / 2 - 15);
