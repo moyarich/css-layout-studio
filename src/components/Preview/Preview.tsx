@@ -437,6 +437,27 @@ export function Preview({
         band("margin", "bottom", -ml, h, w + ml + mr, mb);
         band("margin", "left", -ml, 0, ml, h);
         band("margin", "right", w, 0, mr, h);
+        // Zero spacing has no visible band. Provide distinct small drag targets
+        // at the inner and outer edge midpoints, without changing layout.
+        if (onEditProperties) {
+          const zeroHandle = (property: string, x: number, y: number) => {
+            if (!/^(0(?:px)?|normal)$/.test(style.getPropertyValue(property).trim())) return;
+            const handle = document.createElement("div");
+            handle.className = "studio-zero-spacing";
+            handle.dataset.property = property;
+            handle.dataset.axis = /left|right/.test(property) ? "x" : "y";
+            Object.assign(handle.style, { left: x + "px", top: y + "px" });
+            outline.append(handle);
+          };
+          zeroHandle("padding-top", w / 2, bt + 5);
+          zeroHandle("padding-bottom", w / 2, h - bb - 5);
+          zeroHandle("padding-left", bl + 5, h / 2);
+          zeroHandle("padding-right", w - br - 5, h / 2);
+          zeroHandle("margin-top", w / 2, -5);
+          zeroHandle("margin-bottom", w / 2, h + 5);
+          zeroHandle("margin-left", -5, h / 2);
+          zeroHandle("margin-right", w + 5, h / 2);
+        }
       }
       // Resolved grid tracks are expressed in pixels by the browser.
       if (style && (style.display === "grid" || style.display === "inline-grid")) {
@@ -513,18 +534,22 @@ export function Preview({
               }
               Object.assign(cell.style, physical(x, y, width, height));
               outline.append(cell);
-              if (column < columns.length - 1 && gapX > 0) {
+              if (column < columns.length - 1 && (gapX > 0 || onEditProperties)) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "column-gap";
-                Object.assign(gap.style, physical(x + width + (inline.gap - gapX) / 2, y, gapX, height));
+                if (!gapX) gap.classList.add("is-zero");
+                const hitSize = gapX || 6;
+                Object.assign(gap.style, physical(x + width + (inline.gap - hitSize) / 2, y, hitSize, height));
                 outline.append(gap);
               }
-              if (row < rows.length - 1 && gapY > 0) {
+              if (row < rows.length - 1 && (gapY > 0 || onEditProperties)) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "row-gap";
-                Object.assign(gap.style, physical(x, y + height + (block.gap - gapY) / 2, width, gapY));
+                if (!gapY) gap.classList.add("is-zero");
+                const hitSize = gapY || 6;
+                Object.assign(gap.style, physical(x, y + height + (block.gap - hitSize) / 2, width, hitSize));
                 outline.append(gap);
               }
               x += width + inline.gap;
@@ -636,7 +661,7 @@ export function Preview({
       suppressClick = false;
       if (event.button === 0) host.focus({ preventScroll: true });
       if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
-        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-zero-spacing, .studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
           return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
         });
