@@ -180,9 +180,17 @@ try {
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
   await page.keyboard.up("Shift");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  // Secondary selections survive a theme update without replacing authored nodes.
+  await gridContainer.locator(".article").click({ modifiers: ["ControlOrMeta"] });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
+  await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
   await canvasHost.focus();
   await page.keyboard.press("Escape");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "detached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "detached" });
 
   // Cancel a two-axis resize without modifying authored CSS.
   const corner = canvasHost.locator(".studio-selection-box.is-selected .studio-selection-corner.br");
