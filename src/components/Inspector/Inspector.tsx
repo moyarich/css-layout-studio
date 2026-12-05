@@ -42,11 +42,12 @@ type InspectorProps = {
   computed: ComputedSnapshot;
   preferredRule: Rule | null;
   layout: ElementLayoutInfo | null;
-  onChange: (rule: Rule | null, property: string, value: string) => void;
-  onReset: (rule: Rule | null, property: string) => void;
+  onChange: (rule: Rule | null, property: string, value: string, inline?: boolean) => void;
+  onReset: (rule: Rule | null, property: string, inline?: boolean) => void;
   fieldVisibility?: InspectorFieldVisibilityRule[];
 };
 
+const NO_ADDITIONAL_ELEMENTS: readonly HTMLElement[] = [];
 const NO_FIELD_VISIBILITY_RULES: InspectorFieldVisibilityRule[] = [];
 
 const INSPECTOR_CHANGE_DELAY = 2000;
@@ -55,7 +56,7 @@ export function Inspector({
   cssAst,
   revision,
   selectedElement,
-  additionalElements = [],
+  additionalElements = NO_ADDITIONAL_ELEMENTS,
   computed,
   preferredRule,
   layout,
@@ -257,11 +258,12 @@ export function Inspector({
         }
 
         const rule = ruleForProperty(property);
+        const inline = inlineRule !== null && declarations[property]?.rule === inlineRule;
 
         if (!next.trim()) {
-          onReset(rule, property);
+          onReset(rule, property, inline);
         } else {
-          onChange(rule, property, next);
+          onChange(rule, property, next, inline);
         }
       });
     },
@@ -270,6 +272,7 @@ export function Inspector({
       canonicalFormData,
       declarations,
       fieldEntries,
+      inlineRule,
       onChange,
       onReset,
     ],
