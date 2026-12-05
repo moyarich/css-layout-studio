@@ -188,6 +188,12 @@ try {
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
   await page.keyboard.up("Shift");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  // Extend the range towards the physical left in an RTL grid.
+  await canvasHost.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.waitForFunction(() =>
+    document.querySelector(".preview-shadow-host")?.shadowRoot
+      ?.querySelectorAll(".studio-grid-cell.is-active").length === 2);
   // Secondary selections survive a theme update without replacing authored nodes.
   await gridContainer.locator(".article").click({ modifiers: ["ControlOrMeta"] });
   await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
