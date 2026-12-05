@@ -19,6 +19,7 @@ export type CanvasSelection = { primary: EditorNodeId | null; additional: Set<Ed
 
 type Props = {
   canvasSelection: { current: CanvasSelection };
+  onSelectionChange?: () => void;
   html: string;
   css: string;
   selectedId: EditorNodeId | null;
@@ -266,6 +267,7 @@ function findEditorElementFromEvent(event: Event): HTMLElement | null {
 
 export function Preview({
   canvasSelection,
+  onSelectionChange,
   html,
   css,
   selectedId,
@@ -378,6 +380,7 @@ export function Preview({
     if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
     let keyboardHandle = keyboardHandleRef.current.property;
     const draw = () => {
+      if (!drag && !marquee) onSelectionChange?.();
       overlay.replaceChildren();
       const origin = host.getBoundingClientRect();
       if (spacingDrag) {
@@ -1031,7 +1034,7 @@ export function Preview({
       cancelAnimationFrame(frame);
       overlay.remove();
     };
-  }, [canvasSelection, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
+  }, [canvasSelection, onSelectionChange, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
   return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
