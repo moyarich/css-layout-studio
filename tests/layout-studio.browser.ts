@@ -184,6 +184,21 @@ try {
   await page.keyboard.press("Escape");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "detached" });
 
+  // Cancel a two-axis resize without modifying authored CSS.
+  const corner = canvasHost.locator(".studio-selection-box.is-selected .studio-selection-corner.br");
+  const cornerBox = (await corner.boundingBox())!;
+  const originalStyle = await gridContainer.evaluate(el => el.getAttribute("style"));
+  const originalCss = await canvasHost.locator("#preview-styles").textContent();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2 - 20, cornerBox.y + cornerBox.height / 2 - 20);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
+
   await page
     .getByRole("searchbox", { name: "Search inspector properties" })
     .fill("top border width");
