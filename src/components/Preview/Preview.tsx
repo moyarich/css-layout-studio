@@ -419,7 +419,7 @@ export function Preview({
           node.className = "studio-box-band " + kind;
           node.dataset.side = side;
           node.dataset.property = kind + "-" + side;
-          Object.assign(node.style, { left: physicalX(x, width) + "px", top: y + "px", width: width + "px", height: height + "px" });
+          Object.assign(node.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
           outline.append(node);
         };
         const w = rect.width, h = rect.height;
@@ -472,19 +472,30 @@ export function Preview({
         const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
         const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
         if (columns.length && rows.length && columns.length * rows.length <= 400 &&
-            style.writingMode === "horizontal-tb" &&
+            ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode) &&
             supported(style.justifyContent) && supported(style.alignContent)) {
           const rtl = style.direction === "rtl";
-          const justification = rtl
-            ? style.justifyContent.replace(/\b(left|right)$/, side => side === "left" ? "end" : "start")
-            : style.justifyContent;
-          const horizontal = alignedTracks(columns, gapX, contentWidth, justification);
-          const physicalX = (logical: number, width: number) =>
-            startX + (rtl ? contentWidth - logical - width : logical);
-          const vertical = alignedTracks(rows, gapY, contentHeight, style.alignContent);
-          let y = startY + vertical.offset;
+          const vertical = style.writingMode !== "horizontal-tb";
+          const reverseBlock = style.writingMode === "vertical-rl";
+          const inlineSize = vertical ? contentHeight : contentWidth;
+          const blockSize = vertical ? contentWidth : contentHeight;
+          const justification = style.justifyContent.replace(/\b(left|right)$/, side =>
+            vertical ? "start" : (side === "left") === rtl ? "end" : "start");
+          const inline = alignedTracks(columns, gapX, inlineSize, justification);
+          const block = alignedTracks(rows, gapY, blockSize, style.alignContent);
+          const physical = (i: number, b: number, is: number, bs: number) => {
+            const inlineOffset = rtl ? inlineSize - i - is : i;
+            const blockOffset = reverseBlock ? blockSize - b - bs : b;
+            return {
+              left: (startX + (vertical ? blockOffset : inlineOffset)) + "px",
+              top: (startY + (vertical ? inlineOffset : blockOffset)) + "px",
+              width: (vertical ? bs : is) + "px",
+              height: (vertical ? is : bs) + "px",
+            };
+          };
+          let y = block.offset;
           rows.forEach((height, row) => {
-            let x = horizontal.offset;
+            let x = inline.offset;
             columns.forEach((width, column) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
@@ -500,25 +511,25 @@ export function Preview({
                 cell.classList.add("is-active");
                 cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
               }
-              Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+              Object.assign(cell.style, physical(x, y, width, height));
               outline.append(cell);
               if (column < columns.length - 1 && gapX > 0) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "column-gap";
-                Object.assign(gap.style, { left: physicalX(x + width + (horizontal.gap - gapX) / 2, gapX) + "px", top: y + "px", width: gapX + "px", height: height + "px" });
+                Object.assign(gap.style, physical(x + width + (inline.gap - gapX) / 2, y, gapX, height));
                 outline.append(gap);
               }
               if (row < rows.length - 1 && gapY > 0) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "row-gap";
-                Object.assign(gap.style, { left: physicalX(x, width) + "px", top: y + height + (vertical.gap - gapY) / 2 + "px", width: width + "px", height: gapY + "px" });
+                Object.assign(gap.style, physical(x, y + height + (block.gap - gapY) / 2, width, gapY));
                 outline.append(gap);
               }
-              x += width + horizontal.gap;
+              x += width + inline.gap;
             });
-            y += height + vertical.gap;
+            y += height + block.gap;
           });
         }
       }
