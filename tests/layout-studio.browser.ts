@@ -162,12 +162,12 @@ try {
   const canvasHost = page.locator(".preview-shadow-host");
   const gridContainer = canvasHost.locator(".container[data-editor-id]");
   // Select the grid itself rather than a child occupying its top-left cell.
-  await gridContainer.click({ position: { x: 4, y: 4 }, modifiers: ["Alt"] });
+  await gridContainer.locator(".article").click({ modifiers: ["Alt"] });
   await page.waitForFunction(() => {
     const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
     const grid = root?.querySelector(".container[data-editor-id]");
     const outline = root?.querySelector(".studio-selection-box.is-selected");
-    if (!grid || !outline) return false;
+    if (!grid || !outline || !grid.classList.contains("preview-selected")) return false;
     const a = grid.getBoundingClientRect();
     const b = outline.getBoundingClientRect();
     return Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
