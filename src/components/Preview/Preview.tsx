@@ -277,6 +277,7 @@ export function Preview({
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
   const selectionRef = canvasSelection;
+  const keyboardHandleRef = useRef<{ primary: EditorNodeId | null; property: string | null }>({ primary: null, property: null });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -373,6 +374,9 @@ export function Preview({
       }
     };
     let frame = 0;
+    const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
+    if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
+    let keyboardHandle = keyboardHandleRef.current.property;
     const draw = () => {
       overlay.replaceChildren();
       const origin = host.getBoundingClientRect();
@@ -647,6 +651,13 @@ export function Preview({
         }
         outline.append(marker);
       }
+      if (keyboardHandle) {
+        const handle = Array.from(outline.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap")).find(node => handleKey(node) === keyboardHandle);
+        if (handle) {
+          handle.classList.add("is-keyboard-active");
+          host.setAttribute("aria-label", "Layout preview canvas, " + keyboardHandle + " handle");
+        }
+      }
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -871,6 +882,35 @@ export function Preview({
       // Only handle shortcuts on the canvas itself, not authored inputs.
       if (event.composedPath()[0] !== host) return;
       if (event.key !== "Escape") {
+        if (!spacingDrag && !drag && !marquee && selected && onEditProperties &&
+            !event.ctrlKey && !event.metaKey && !event.altKey) {
+          // Enter cycles existing visual spacing guides; arrows move the active
+          // guide. Tab remains free to leave the canvas.
+          if (event.key === "Enter") {
+            const handles = [...new Set(Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap"), handleKey).filter(Boolean))];
+            if (handles.length) {
+              const index = keyboardHandle ? handles.indexOf(keyboardHandle) : -1;
+              keyboardHandle = handles[(index + (event.shiftKey && index >= 0 ? handles.length - 1 : 1)) % handles.length];
+              keyboardHandleRef.current.property = keyboardHandle;
+              event.preventDefault();
+              schedule();
+              return;
+            }
+          }
+          if (keyboardHandle && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+            const style = getComputedStyleForElement(selected);
+            const property = keyboardHandle;
+            const raw = style?.getPropertyValue(property).trim() ?? "";
+            const initial = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
+            if (Number.isFinite(initial)) {
+              const step = event.shiftKey ? 10 : 1;
+              const next = Math.max(0, initial + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step));
+              if (next !== initial) onEditProperties({ [property]: next + "px" });
+            }
+            event.preventDefault();
+            return;
+          }
+        }
         if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
@@ -928,6 +968,14 @@ export function Preview({
         if (next !== initial) onEditProperties({ [property]: next + "px" });
         return;
       }
+      if (keyboardHandle) {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        event.preventDefault();
+        schedule();
+        return;
+      }
       if (spacingDrag) {
         const edit = spacingDrag;
         spacingDrag = null;
@@ -949,6 +997,7 @@ export function Preview({
     shadow.addEventListener("click", clickHandler);
 
     return () => {
+      host.setAttribute("aria-label", "Layout preview canvas");
       host.removeEventListener("keydown", keyHandler);
       shadow.removeEventListener("click", clickHandler);
       host.removeEventListener("pointerdown", down);
@@ -973,5 +1022,5 @@ export function Preview({
     };
   }, [canvasSelection, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
