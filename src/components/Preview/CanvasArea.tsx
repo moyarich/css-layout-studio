@@ -42,6 +42,7 @@ export function CanvasArea({
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
           <span title="Alt-click an element to select its parent">Alt + click: parent</span>
+          {onEditProperties && <span title="Focus canvas, then Alt + arrows to resize by 1px; add Shift for 10px">Alt + arrows: resize</span>}
           <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">Multi-select</span>
           {layout?.containerKind?.includes("grid") && <span>Shift + drag: grid area</span>}
         </div>
