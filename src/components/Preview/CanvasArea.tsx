@@ -5,6 +5,7 @@ import "./CanvasArea.css";
 
 type CanvasAreaProps = {
   canvasSelection: { current: CanvasSelection };
+  selectionVersion?: CanvasSelection;
   onSelectionChange?: () => void;
   className?: string;
   html: string;
@@ -21,6 +22,7 @@ type CanvasAreaProps = {
 export function CanvasArea({
   className,
   canvasSelection,
+  selectionVersion,
   onSelectionChange,
   html,
   css,
@@ -64,6 +66,7 @@ export function CanvasArea({
         <div className="canvas-area__frame">
           <Preview
             canvasSelection={canvasSelection}
+            selectionVersion={selectionVersion}
             onSelectionChange={onSelectionChange}
             html={html}
             css={css}
