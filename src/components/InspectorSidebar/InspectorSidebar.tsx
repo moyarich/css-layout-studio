@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { Rule } from "css-tree";
 import { FileText, ChevronRight } from "lucide-react";
 import { Inspector } from "../Inspector/Inspector";
@@ -23,12 +23,20 @@ export function InspectorSidebar({
     resetDeclaration,
   } = useStudio();
   const batch = selectionSnapshot.additional.size > 0;
-  const change = useCallback((rule: Rule | null, property: string, value: string) => {
-    if (batch) editSelectedElements(property, value);
+  const additionalElements = useMemo(() => {
+    const root = selectedElement?.getRootNode();
+    if (!(root instanceof ShadowRoot)) return [];
+    return [...selectionSnapshot.additional].flatMap(id => {
+      const element = root.querySelector<HTMLElement>(`[data-editor-id="${CSS.escape(id)}"]`);
+      return element ? [element] : [];
+    });
+  }, [selectedElement, selectionSnapshot.additional, document.revision]);
+  const change = useCallback((rule: Rule | null, property: string, value: string, inline?: boolean) => {
+    if (batch || inline) editSelectedElements(property, value, !batch);
     else editDeclaration(rule, property, value);
   }, [batch, editSelectedElements, editDeclaration]);
-  const reset = useCallback((rule: Rule | null, property: string) => {
-    if (batch) editSelectedElements(property, null);
+  const reset = useCallback((rule: Rule | null, property: string, inline?: boolean) => {
+    if (batch || inline) editSelectedElements(property, null, !batch);
     else resetDeclaration(rule, property);
   }, [batch, editSelectedElements, resetDeclaration]);
   return (
@@ -41,6 +49,7 @@ export function InspectorSidebar({
           cssAst={document.cssAst}
           revision={document.revision}
           selectedElement={selectedElement}
+          additionalElements={additionalElements}
           computed={computed}
           preferredRule={preferredRule}
           layout={previewSelection?.layout ?? null}
