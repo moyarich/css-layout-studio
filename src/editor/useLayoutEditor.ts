@@ -209,10 +209,10 @@ export function useLayoutEditor(initialPreset: PresetSource) {
 
   // Batch edits are element-scoped inline declarations, not modifications to
   // potentially shared stylesheet selectors. Editor IDs remain metadata only.
-  const editSelectedElements = useCallback((property: string, value: string | null) => {
+  const editSelectedElements = useCallback((property: string, value: string | null, primaryOnly = false) => {
     const selection = canvasSelection.current;
-    if (!selection.primary || selection.primary !== document.selectedNodeId || !selection.additional.size) return;
-    const ids = [selection.primary, ...selection.additional];
+    if (!selection.primary || selection.primary !== document.selectedNodeId || (!primaryOnly && !selection.additional.size)) return;
+    const ids = primaryOnly ? [selection.primary] : [selection.primary, ...selection.additional];
     const updates = ids.flatMap(id => {
       const element = findElementByEditorId(document.htmlAst, id);
       if (!element) return [];
