@@ -5,6 +5,8 @@ import {
   formatCss,
   generateCss,
   getMatchingRules,
+  parseDeclarationList,
+  resolveDeclarations,
   parseCssSource,
   removeDeclaration,
   setDeclaration,
@@ -205,6 +207,37 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     [editDeclarations],
   );
 
+  // Batch edits are element-scoped inline declarations, not modifications to
+  // potentially shared stylesheet selectors. Editor IDs remain metadata only.
+  const editSelectedElements = useCallback((property: string, value: string | null) => {
+    const selection = canvasSelection.current;
+    if (!selection.primary || selection.primary !== document.selectedNodeId || !selection.additional.size) return;
+    const ids = [selection.primary, ...selection.additional];
+    const updates = ids.flatMap(id => {
+      const element = findElementByEditorId(document.htmlAst, id);
+      if (!element) return [];
+      const original = typeof element.properties.style === "string" ? element.properties.style : "";
+      const declarations = parseDeclarationList(original);
+      const effective = resolveDeclarations(declarations);
+      if (value === null && !effective[property]) return [];
+      // Use the existing shorthand-aware declaration editing pipeline.
+      const temporary = parseCssSource("x {" + original + "}");
+      const rule = temporary.children.first;
+      if (!rule || rule.type !== "Rule") return [];
+      if (value === null) removeDeclaration(rule, property);
+      else setDeclaration(rule, property, value);
+      const next = generateCss(temporary).slice(2, -1);
+      return [{ element, next, original }];
+    });
+    if (!updates.some(update => update.next !== update.original)) return;
+    for (const { element, next } of updates) {
+      if (next) element.properties.style = next;
+      else delete element.properties.style;
+    }
+    setSourceError(null);
+    bump();
+  }, [bump, document.htmlAst, document.selectedNodeId]);
+
   const resetDeclaration = useCallback(
     (rule: Rule | null, property: string) => {
       if (!rule) return;
@@ -282,6 +315,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     selectNode,
     toggleAdditionalNode,
     editDeclaration,
+    editSelectedElements,
     editDeclarations,
     resetDeclaration,
     loadPreset,
