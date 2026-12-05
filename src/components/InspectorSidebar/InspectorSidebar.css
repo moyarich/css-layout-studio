@@ -160,3 +160,10 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.inspector-selection-summary {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
