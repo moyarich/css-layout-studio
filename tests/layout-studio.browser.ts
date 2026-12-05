@@ -267,6 +267,12 @@ try {
   await activeGuide.waitFor({ state: "attached" });
   const guideProperty = await activeGuide.getAttribute("data-property");
   assert.ok(guideProperty);
+  assert.equal(await activeGuide.getAttribute("role"), "slider");
+  assert.ok(await activeGuide.getAttribute("aria-valuenow"));
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return !!root?.activeElement?.classList.contains("is-keyboard-active");
+  });
   const beforeSpacing = await gridContainer.evaluate((el, property) =>
     parseFloat(getComputedStyle(el).getPropertyValue(property)), guideProperty);
   assert.ok(Number.isFinite(beforeSpacing));
@@ -277,6 +283,7 @@ try {
   }, { property: guideProperty, expected: beforeSpacing + 1 });
   await activeGuide.waitFor({ state: "attached" });
   assert.equal(await activeGuide.getAttribute("data-property"), guideProperty);
+  await page.waitForFunction(() => !!document.querySelector(".preview-shadow-host")?.shadowRoot?.activeElement?.classList.contains("is-keyboard-active"));
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction(({ property, expected }) => {
     const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
@@ -285,6 +292,7 @@ try {
   await activeGuide.waitFor({ state: "attached" });
   await page.keyboard.press("Escape");
   await activeGuide.waitFor({ state: "detached" });
+  assert.equal(await canvasHost.evaluate(host => document.activeElement === host && !host.shadowRoot?.activeElement), true);
 
   // Keyboard selection follows the authored hierarchy and returns to the grid.
   await canvasHost.focus();
