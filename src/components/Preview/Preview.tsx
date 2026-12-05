@@ -580,11 +580,12 @@ export function Preview({
           if (line) line.push(item);
           else lines.push([item]);
         }
-        const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string) => {
+        const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string, zero = false) => {
           if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
           gap.className = "studio-flex-gap";
           gap.dataset.property = property;
+          if (zero) gap.classList.add("is-zero");
           Object.assign(gap.style, {
             left: ((horizontal ? main : cross) - rect.left) + "px",
             top: ((horizontal ? cross : main) - rect.top) + "px",
@@ -602,19 +603,21 @@ export function Preview({
           for (let i = 1; i < line.length; i++) {
             const previous = line[i - 1], next = line[i];
             const distance = mainStart(next) - mainEnd(previous);
-            const size = Math.min(mainGap, distance);
+            const zero = mainGap === 0 && distance >= 0 && !!onEditProperties;
+            const size = zero ? 6 : Math.min(mainGap, distance);
             const start = Math.min(crossStart(previous), crossStart(next));
             const end = Math.max(crossEnd(previous), crossEnd(next));
-            gapBand(mainEnd(previous) + (distance - size) / 2, start, size, end - start, mainProperty);
+            gapBand(mainEnd(previous) + (distance - size) / 2, start, size, end - start, mainProperty, zero);
           }
         }
         for (let i = 1; i < lines.length; i++) {
           const previous = Math.max(...lines[i - 1].map(crossEnd));
           const next = Math.min(...lines[i].map(crossStart));
-          const size = Math.min(crossGap, next - previous);
+          const zero = crossGap === 0 && next >= previous && !!onEditProperties;
+          const size = zero ? 6 : Math.min(crossGap, next - previous);
           const start = Math.min(...lines[i - 1].map(mainStart), ...lines[i].map(mainStart));
           const end = Math.max(...lines[i - 1].map(mainEnd), ...lines[i].map(mainEnd));
-          gapBand(start, previous + (next - previous - size) / 2, end - start, size, crossProperty);
+          gapBand(start, previous + (next - previous - size) / 2, end - start, size, crossProperty, zero);
         }
       }
       const label = document.createElement("span");
