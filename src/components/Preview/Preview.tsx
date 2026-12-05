@@ -435,14 +435,34 @@ export function Preview({
         const gapY = parseFloat(style.rowGap) || 0;
         const startX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
         const startY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
-        // Avoid misleading guides for distributed or reversed track alignment.
-        const simple = (value: string) => ["normal", "start", "stretch"].includes(value);
+        // Resolve content alignment against the content box, not the border box.
+        const alignedTracks = (tracks: number[], gap: number, size: number, alignment: string) => {
+          const free = size - tracks.reduce((sum, track) => sum + track, 0) - gap * Math.max(0, tracks.length - 1);
+          const mode = alignment.replace(/^(safe|unsafe) /, "");
+          if (free < 0 && alignment.startsWith("safe ")) return { offset: 0, gap };
+          if (mode === "center") return { offset: free / 2, gap };
+          if (mode === "end" || mode === "flex-end" || mode === "right") return { offset: free, gap };
+          if (free > 0 && mode === "space-between" && tracks.length > 1)
+            return { offset: 0, gap: gap + free / (tracks.length - 1) };
+          if (free > 0 && mode === "space-around")
+            return { offset: free / tracks.length / 2, gap: gap + free / tracks.length };
+          if (free > 0 && mode === "space-evenly")
+            return { offset: free / (tracks.length + 1), gap: gap + free / (tracks.length + 1) };
+          if (free < 0 && (mode === "space-around" || mode === "space-evenly"))
+            return { offset: 0, gap };
+          return { offset: 0, gap };
+        };
+        const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+        const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
         if (columns.length && rows.length && columns.length * rows.length <= 400 &&
             style.direction === "ltr" && style.writingMode === "horizontal-tb" &&
-            simple(style.justifyContent) && simple(style.alignContent)) {
-          let y = startY;
+            supported(style.justifyContent) && supported(style.alignContent)) {
+          const horizontal = alignedTracks(columns, gapX, contentWidth, style.justifyContent);
+          const vertical = alignedTracks(rows, gapY, contentHeight, style.alignContent);
+          let y = startY + vertical.offset;
           rows.forEach((height, row) => {
-            let x = startX;
+            let x = startX + horizontal.offset;
             columns.forEach((width, column) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
@@ -464,19 +484,19 @@ export function Preview({
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "column-gap";
-                Object.assign(gap.style, { left: x + width + "px", top: y + "px", width: gapX + "px", height: height + "px" });
+                Object.assign(gap.style, { left: x + width + (horizontal.gap - gapX) / 2 + "px", top: y + "px", width: gapX + "px", height: height + "px" });
                 outline.append(gap);
               }
               if (row < rows.length - 1 && gapY > 0) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "row-gap";
-                Object.assign(gap.style, { left: x + "px", top: y + height + "px", width: width + "px", height: gapY + "px" });
+                Object.assign(gap.style, { left: x + "px", top: y + height + (vertical.gap - gapY) / 2 + "px", width: width + "px", height: gapY + "px" });
                 outline.append(gap);
               }
-              x += width + gapX;
+              x += width + horizontal.gap;
             });
-            y += height + gapY;
+            y += height + vertical.gap;
           });
         }
       }
