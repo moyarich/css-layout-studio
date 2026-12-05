@@ -871,6 +871,31 @@ export function Preview({
           if (target && id && elements.includes(target)) onSelect(id);
           return;
         }
+        // Shift + arrows extends a logical grid range without pointer input.
+        if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !spacingDrag && !drag && !marquee && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+          const cells = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell"));
+          const first = cells[0];
+          if (!first) return;
+          const key = selection.rangeEnd ?? selection.activeCell ?? first.dataset.row + ":" + first.dataset.column;
+          const current = cells.find(cell => cell.dataset.row + ":" + cell.dataset.column === key) ?? first;
+          const bounds = current.getBoundingClientRect();
+          const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+          const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+          const center = (r: DOMRect) => horizontal ? r.left + r.width / 2 : r.top + r.height / 2;
+          const cross = (r: DOMRect) => horizontal ? r.top + r.height / 2 : r.left + r.width / 2;
+          const candidates = cells.filter(cell => {
+            const rect = cell.getBoundingClientRect();
+            return Math.abs(cross(rect) - cross(bounds)) < 1 && sign * (center(rect) - center(bounds)) > 0;
+          }).sort((a, b) => Math.abs(center(a.getBoundingClientRect()) - center(bounds)) -
+            Math.abs(center(b.getBoundingClientRect()) - center(bounds)));
+          const next = candidates[0];
+          selection.activeCell ??= current.dataset.row + ":" + current.dataset.column;
+          if (next) selection.rangeEnd = next.dataset.row + ":" + next.dataset.column;
+          event.preventDefault();
+          schedule();
+          return;
+        }
         if (!selected || !onEditProperties || spacingDrag || drag || marquee ||
             event.ctrlKey || event.metaKey || !event.altKey) return;
         const property = ["ArrowLeft", "ArrowRight"].includes(event.key) ? "width" :
@@ -929,5 +954,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
