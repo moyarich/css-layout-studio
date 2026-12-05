@@ -159,11 +159,17 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   }, []);
 
   const selectNode = useCallback((id: EditorNodeId) => {
-    if (canvasSelection.current.primary !== id) {
-      canvasSelection.current = { primary: id, additional: new Set(), activeCell: null, rangeEnd: null };
-    }
+    canvasSelection.current = { primary: id, additional: new Set(), activeCell: null, rangeEnd: null };
     publishSelection();
     setDocument((current) => ({ ...current, selectedNodeId: id }));
+  }, [publishSelection]);
+
+  const toggleAdditionalNode = useCallback((id: EditorNodeId) => {
+    const current = canvasSelection.current;
+    if (!current.primary || current.primary === id) return;
+    if (current.additional.has(id)) current.additional.delete(id);
+    else current.additional.add(id);
+    publishSelection();
   }, [publishSelection]);
 
   const editDeclarations = useCallback(
@@ -270,6 +276,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     preferredRule,
     refreshComputed,
     selectNode,
+    toggleAdditionalNode,
     editDeclaration,
     editDeclarations,
     resetDeclaration,
