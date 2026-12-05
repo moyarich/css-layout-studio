@@ -356,6 +356,16 @@ export function Preview({
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
+    // Clamp only resolved pixel constraints. Intrinsic/percentage constraints remain
+    // under browser control; never interpret a percentage as pixels.
+    const resizeValue = (property: string, requested: number) => {
+      const style = getComputedStyleForElement(selected);
+      if (!style || !["width", "height"].includes(property)) return Math.max(0, requested);
+      const pixel = (value: string, fallback: number) => /^-?\d+(?:\.\d+)?px$/.test(value) ? parseFloat(value) : fallback;
+      const min = pixel(style.getPropertyValue("min-" + property), 0);
+      const max = pixel(style.getPropertyValue("max-" + property), Infinity);
+      return Math.max(min, Math.min(max, requested));
+    };
     const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
       for (const item of edit.properties) {
         if (item.original) selected?.style.setProperty(item.property, item.original, item.priority);
@@ -470,8 +480,7 @@ export function Preview({
         };
         const columns = tracks(style.gridTemplateColumns);
         const rows = tracks(style.gridTemplateRows);
-        const gapX = parseFloat(style.columnGap) || 0;
-        const gapY = parseFloat(style.rowGap) || 0;
+        const resolveGap = (value: string, size: number) => value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
         const startX = selected.clientLeft + (parseFloat(style.paddingLeft) || 0);
         const startY = selected.clientTop + (parseFloat(style.paddingTop) || 0);
         // Resolve content alignment against the content box, not the border box.
@@ -493,13 +502,15 @@ export function Preview({
         };
         const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
         const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const gapX = resolveGap(style.columnGap, style.writingMode === "horizontal-tb" ? contentWidth : contentHeight);
+        const gapY = resolveGap(style.rowGap, style.writingMode === "horizontal-tb" ? contentHeight : contentWidth);
         const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
         if (columns.length && rows.length && columns.length * rows.length <= 400 &&
-            ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode) &&
+            ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode) &&
             supported(style.justifyContent) && supported(style.alignContent)) {
-          const rtl = style.direction === "rtl";
+          const rtl = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
           const vertical = style.writingMode !== "horizontal-tb";
-          const reverseBlock = style.writingMode === "vertical-rl";
+          const reverseBlock = style.writingMode.endsWith("-rl");
           const inlineSize = vertical ? contentHeight : contentWidth;
           const blockSize = vertical ? contentWidth : contentHeight;
           const justification = style.justifyContent.replace(/\b(left|right)$/, side =>
@@ -561,7 +572,7 @@ export function Preview({
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode)) {
+          ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode)) {
         const row = style.flexDirection.startsWith("row");
         const verticalWriting = style.writingMode !== "horizontal-tb";
         const horizontal = row !== verticalWriting;
@@ -578,7 +589,8 @@ export function Preview({
         for (const item of items) {
           const line = style.flexWrap === "nowrap" ? lines[0] :
             lines.find(line => line.some(other =>
-              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other)));
+              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other) &&
+              (mainEnd(item) <= mainStart(other) + 1 || mainStart(item) >= mainEnd(other) - 1)));
           if (line) line.push(item);
           else lines.push([item]);
         }
@@ -688,7 +700,7 @@ export function Preview({
             if (isGap) {
               const flex = style.display === "flex" || style.display === "inline-flex";
               const mainAxis = flex && (style.flexDirection.startsWith("row") === inline);
-              const reverse = inline ? style.direction === "rtl" : style.writingMode === "vertical-rl";
+              const reverse = inline ? (style.direction === "rtl") !== (style.writingMode === "sideways-lr") : style.writingMode.endsWith("-rl");
               direction = reverse !== (flex && (mainAxis ? style.flexDirection.endsWith("reverse") : style.flexWrap === "wrap-reverse")) ? -1 : 1;
             }
             return { property, initial, value: initial, direction, axis, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
@@ -725,7 +737,7 @@ export function Preview({
           const axisDelta = item.axis === "x" ? dx : dy;
           const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
           const direction = item.property.startsWith("padding") ? -1 : item.direction;
-          item.value = Math.max(0, Math.round(item.initial + direction * delta));
+          item.value = resizeValue(item.property, Math.round(item.initial + direction * delta));
           selected?.style.setProperty(item.property, item.value + "px", "important");
         }
         schedule();
@@ -912,7 +924,8 @@ export function Preview({
         const step = event.shiftKey ? 10 : 1;
         const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
         event.preventDefault();
-        onEditProperties({ [property]: Math.max(0, initial + delta) + "px" });
+        const next = resizeValue(property, initial + delta);
+        if (next !== initial) onEditProperties({ [property]: next + "px" });
         return;
       }
       if (spacingDrag) {
