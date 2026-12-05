@@ -472,9 +472,21 @@ try {
   const article = canvasHost.locator(".article");
   const supporting = canvasHost.locator(".supporting-content");
   const aside = canvasHost.locator(".aside");
-  await article.click();
-  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 2, y: 2 } });
+  // Select exact authored nodes through the outline; clicking the center of
+  // a container can hit a nested child instead of the container itself.
+  const articleRow = page.locator(".markup-tree__row").filter({
+    has: page.locator(".markup-tree__tag-name").filter({ hasText: /\.article$/ }),
+  });
+  const supportingRow = page.locator(".markup-tree__row").filter({
+    has: page.locator(".markup-tree__tag-name").filter({ hasText: /\.supporting-content$/ }),
+  });
+  await articleRow.click();
+  await supportingRow.click({ modifiers: ["ControlOrMeta"] });
   await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
+  assert.equal(await articleRow.getAttribute("aria-pressed"), "true");
+  assert.equal(await supportingRow.getAttribute("aria-pressed"), "true");
+  assert.ok(await article.getAttribute("data-editor-id"));
+  assert.ok(await supporting.getAttribute("data-editor-id"));
   const unaffectedStyle = await aside.getAttribute("style");
   const unchangedStylesheet = await canvasHost.locator("#preview-styles").textContent();
   await page.getByRole("searchbox", { name: "Search inspector properties" }).fill("top-right radius");
