@@ -41,6 +41,7 @@ export function StudioLivePreview({
     previewCss,
     document,
     canvasSelection,
+    selectionSnapshot,
     publishSelection,
     selectedHastElement,
     previewSelection,
@@ -110,6 +111,7 @@ export function StudioLivePreview({
     >
       <CanvasArea
         canvasSelection={canvasSelection}
+        selectionVersion={selectionSnapshot}
         onSelectionChange={publishSelection}
         html={html?.edit ? previewHtml : (html?.code ?? "")}
         css={css?.edit ? previewCss : (css?.code ?? "")}
