@@ -15,7 +15,10 @@ export type SelectedPreviewElement = {
   layout: ElementLayoutInfo;
 };
 
+export type CanvasSelection = { primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null };
+
 type Props = {
+  canvasSelection: { current: CanvasSelection };
   html: string;
   css: string;
   selectedId: EditorNodeId | null;
@@ -262,6 +265,7 @@ function findEditorElementFromEvent(event: Event): HTMLElement | null {
 }
 
 export function Preview({
+  canvasSelection,
   html,
   css,
   selectedId,
@@ -272,7 +276,7 @@ export function Preview({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
-  const selectionRef = useRef<{ primary: EditorNodeId | null; additional: Set<HTMLElement>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
+  const selectionRef = canvasSelection;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -307,9 +311,6 @@ export function Preview({
     styleElement.textContent = `${previewCss}\n${css}`;
     previewRoot.dataset.theme = theme;
     if (renderedHtmlRef.current !== html) {
-      selectionRef.current.additional.clear();
-      selectionRef.current.activeCell = null;
-      selectionRef.current.rangeEnd = null;
       previewRoot.innerHTML = html;
       renderedHtmlRef.current = html;
     }
@@ -387,8 +388,9 @@ export function Preview({
         return node;
       };
       if (hovered && hovered !== selected) box(hovered, "is-hovered");
-      for (const item of additional) {
-        if (item !== selected && item.isConnected) box(item, "is-additional");
+      for (const id of additional) {
+        const item = previewRoot.querySelector<HTMLElement>(`[data-editor-id="${CSS.escape(id)}"]`);
+        if (item && item !== selected) box(item, "is-additional");
       }
       if (marquee) {
         const region = document.createElement("div");
@@ -768,7 +770,7 @@ export function Preview({
               const bounds = item.getBoundingClientRect();
               return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
             });
-            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => additional.add(item));
+            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => { const id = item.getAttribute("data-editor-id") as EditorNodeId | null; if (id) additional.add(id); });
           }
         }
         marquee = null;
@@ -829,8 +831,10 @@ export function Preview({
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (target === selected || additional.has(target)) additional.delete(target);
-        else additional.add(target);
+        const id = target.getAttribute("data-editor-id") as EditorNodeId | null;
+        if (!id) return;
+        if (target === selected || additional.has(id)) additional.delete(id);
+        else additional.add(id);
         schedule();
         return;
       }
@@ -954,7 +958,7 @@ export function Preview({
       cancelAnimationFrame(frame);
       overlay.remove();
     };
-  }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
+  }, [canvasSelection, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
   return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
