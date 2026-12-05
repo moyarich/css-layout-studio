@@ -22,6 +22,7 @@ type Props = {
   theme: EditorTheme;
 
   onSelect: (id: EditorNodeId) => void;
+  onEditProperty?: (property: string, value: string) => void;
 
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
@@ -266,6 +267,7 @@ export function Preview({
   selectedId,
   theme,
   onSelect,
+  onEditProperty,
   onSelectedElement,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -332,12 +334,376 @@ export function Preview({
       onSelectedElement(null);
     }
 
+    // Draw editor chrome outside the authored document, so it never affects layout.
+    const overlay = document.createElement("div");
+    overlay.className = "studio-selection-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    shadow.append(overlay);
+    let hovered: HTMLElement | null = null;
+    let activeCell: string | null = null;
+    let rangeEnd: string | null = null;
+    const additional = new Set<HTMLElement>();
+    let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
+    let spacingDrag: { id: number; property: string; initial: number; x: number; y: number; value: number; original: string; priority: string } | null = null;
+    let frame = 0;
+    const draw = () => {
+      overlay.replaceChildren();
+      const origin = host.getBoundingClientRect();
+      if (spacingDrag) {
+        const measurement = document.createElement("span");
+        measurement.className = "studio-drag-measurement";
+        measurement.textContent = spacingDrag.property + ": " + spacingDrag.value + "px";
+        Object.assign(measurement.style, { left: spacingDrag.x - origin.left + "px", top: spacingDrag.y - origin.top - 28 + "px" });
+        overlay.append(measurement);
+      }
+      const box = (element: HTMLElement, kind: string) => {
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const node = document.createElement("div");
+        node.className = "studio-selection-box " + kind;
+        Object.assign(node.style, {
+          left: `${rect.left - origin.left}px`,
+          top: `${rect.top - origin.top}px`,
+          width: `${rect.width}px`,
+          height: `${rect.height}px`,
+        });
+        overlay.append(node);
+        return node;
+      };
+      if (hovered && hovered !== selected) box(hovered, "is-hovered");
+      for (const item of additional) {
+        if (item !== selected && item.isConnected) box(item, "is-additional");
+      }
+      if (marquee) {
+        const region = document.createElement("div");
+        region.className = "studio-marquee";
+        Object.assign(region.style, {
+          left: Math.min(marquee.x, marquee.endX) - origin.left + "px",
+          top: Math.min(marquee.y, marquee.endY) - origin.top + "px",
+          width: Math.abs(marquee.endX - marquee.x) + "px",
+          height: Math.abs(marquee.endY - marquee.y) + "px",
+        });
+        overlay.append(region);
+      }
+      if (!selected) return;
+      const parent = selected.parentElement?.closest<HTMLElement>("[data-editor-id]");
+      if (parent) box(parent, "is-parent");
+      if (getLayoutKind(selected)) {
+        getLayoutItems(selected).forEach(item => box(item, "is-child"));
+      }
+      const outline = box(selected, "is-selected");
+      if (!outline) return;
+      const rect = selected.getBoundingClientRect();
+      const style = getComputedStyleForElement(selected);
+      if (style) {
+        const px = (value: string) => Math.max(0, parseFloat(value) || 0);
+        const band = (kind: string, side: string, x: number, y: number, width: number, height: number) => {
+          if (width <= 0 || height <= 0) return;
+          const node = document.createElement("div");
+          node.className = "studio-box-band " + kind;
+          node.dataset.side = side;
+          node.dataset.property = kind + "-" + side;
+          Object.assign(node.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+          outline.append(node);
+        };
+        const w = rect.width, h = rect.height;
+        const t = px(style.paddingTop), r = px(style.paddingRight);
+        const b = px(style.paddingBottom), l = px(style.paddingLeft);
+        const bt = px(style.borderTopWidth), br = px(style.borderRightWidth);
+        const bb = px(style.borderBottomWidth), bl = px(style.borderLeftWidth);
+        band("padding", "top", bl, bt, w - bl - br, t);
+        band("padding", "bottom", bl, h - bb - b, w - bl - br, b);
+        band("padding", "left", bl, bt + t, l, h - bt - bb - t - b);
+        band("padding", "right", w - br - r, bt + t, r, h - bt - bb - t - b);
+        const mt = px(style.marginTop), mr = px(style.marginRight);
+        const mb = px(style.marginBottom), ml = px(style.marginLeft);
+        band("margin", "top", -ml, -mt, w + ml + mr, mt);
+        band("margin", "bottom", -ml, h, w + ml + mr, mb);
+        band("margin", "left", -ml, 0, ml, h);
+        band("margin", "right", w, 0, mr, h);
+      }
+      // Resolved grid tracks are expressed in pixels by the browser.
+      if (style && (style.display === "grid" || style.display === "inline-grid")) {
+        const tracks = (value: string) => {
+          const tokens = value.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/);
+          return tokens.every(token => /^\d+(?:\.\d+)?px$/.test(token))
+            ? tokens.map(parseFloat) : [];
+        };
+        const columns = tracks(style.gridTemplateColumns);
+        const rows = tracks(style.gridTemplateRows);
+        const gapX = parseFloat(style.columnGap) || 0;
+        const gapY = parseFloat(style.rowGap) || 0;
+        const startX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+        const startY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
+        // Avoid misleading guides for distributed or reversed track alignment.
+        const simple = (value: string) => ["normal", "start", "stretch"].includes(value);
+        if (columns.length && rows.length && columns.length * rows.length <= 400 &&
+            style.direction === "ltr" && style.writingMode === "horizontal-tb" &&
+            simple(style.justifyContent) && simple(style.alignContent)) {
+          let y = startY;
+          rows.forEach((height, row) => {
+            let x = startX;
+            columns.forEach((width, column) => {
+              const cell = document.createElement("div");
+              cell.className = "studio-grid-cell";
+              cell.dataset.row = String(row + 1);
+              cell.dataset.column = String(column + 1);
+              const key = `${row + 1}:${column + 1}`;
+              const anchor = activeCell?.split(":").map(Number);
+              const end = rangeEnd?.split(":").map(Number) ?? anchor;
+              const inRange = anchor && end &&
+                row + 1 >= Math.min(anchor[0], end[0]) && row + 1 <= Math.max(anchor[0], end[0]) &&
+                column + 1 >= Math.min(anchor[1], end[1]) && column + 1 <= Math.max(anchor[1], end[1]);
+              if (activeCell === key || inRange) {
+                cell.classList.add("is-active");
+                cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
+              }
+              Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+              outline.append(cell);
+              if (column < columns.length - 1 && gapX > 0) {
+                const gap = document.createElement("div");
+                gap.className = "studio-flex-gap";
+                gap.dataset.property = "column-gap";
+                Object.assign(gap.style, { left: x + width + "px", top: y + "px", width: gapX + "px", height: height + "px" });
+                outline.append(gap);
+              }
+              if (row < rows.length - 1 && gapY > 0) {
+                const gap = document.createElement("div");
+                gap.className = "studio-flex-gap";
+                gap.dataset.property = "row-gap";
+                Object.assign(gap.style, { left: x + "px", top: y + height + "px", width: width + "px", height: gapY + "px" });
+                outline.append(gap);
+              }
+              x += width + gapX;
+            });
+            y += height + gapY;
+          });
+        }
+      }
+      if (style && ["flex", "inline-flex"].includes(style.display) &&
+          style.flexWrap === "nowrap" && style.writingMode === "horizontal-tb") {
+        const horizontal = style.flexDirection.startsWith("row");
+        const items = getLayoutItems(selected)
+          .map(item => item.getBoundingClientRect())
+          .filter(item => item.width > 0 && item.height > 0)
+          .sort((a, b) => horizontal ? a.left - b.left : a.top - b.top);
+        for (let i = 1; i < items.length; i++) {
+          const previous = items[i - 1], next = items[i];
+          const distance = horizontal ? next.left - previous.right : next.top - previous.bottom;
+          if (distance <= 0) continue;
+          const crossStart = horizontal ? Math.max(previous.top, next.top) : Math.max(previous.left, next.left);
+          const crossEnd = horizontal ? Math.min(previous.bottom, next.bottom) : Math.min(previous.right, next.right);
+          if (crossEnd <= crossStart) continue;
+          const gap = document.createElement("div");
+          gap.className = "studio-flex-gap";
+          gap.dataset.property = horizontal ? "column-gap" : "row-gap";
+          Object.assign(gap.style, {
+            left: (horizontal ? previous.right - rect.left : crossStart - rect.left) + "px",
+            top: (horizontal ? crossStart - rect.top : previous.bottom - rect.top) + "px",
+            width: (horizontal ? distance : crossEnd - crossStart) + "px",
+            height: (horizontal ? crossEnd - crossStart : distance) + "px",
+          });
+          const measure = document.createElement("span");
+          measure.textContent = Math.round(distance) + " px";
+          gap.append(measure);
+          outline.append(gap);
+        }
+      }
+      const label = document.createElement("span");
+      label.className = "studio-selection-size";
+      label.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      outline.append(label);
+      for (const corner of ["tl", "tr", "bl", "br"]) {
+        const marker = document.createElement("i");
+        marker.className = "studio-selection-corner " + corner;
+        if (corner === "tr") marker.dataset.property = "width";
+        if (corner === "bl") marker.dataset.property = "height";
+        outline.append(marker);
+      }
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(draw);
+    };
+    const hover = (event: Event) => {
+      hovered = findEditorElementFromEvent(event);
+      schedule();
+    };
+    const leave = () => { hovered = null; schedule(); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(host);
+    if (selected) observer.observe(selected);
+    shadow.addEventListener("pointermove", hover);
+    host.addEventListener("pointerleave", leave);
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    schedule();
+
+    const cellAt = (event: MouseEvent) =>
+      Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
+        const bounds = node.getBoundingClientRect();
+        return event.clientX >= bounds.left && event.clientX < bounds.right &&
+          event.clientY >= bounds.top && event.clientY < bounds.bottom;
+      });
+    let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
+    let suppressClick = false;
+    const down = (event: PointerEvent) => {
+      suppressClick = false;
+      if (event.button === 0) host.focus({ preventScroll: true });
+      if (event.button === 0 && !event.shiftKey && onEditProperty && selected) {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
+          const rect = node.getBoundingClientRect();
+          return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
+        });
+        const property = band?.dataset.property;
+        if (property) {
+          const value = getComputedStyleForElement(selected)?.getPropertyValue(property) ?? "";
+          const initial = parseFloat(value) || 0;
+          spacingDrag = { id: event.pointerId, property, initial, x: event.clientX, y: event.clientY, value: initial, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
+          event.preventDefault();
+          host.setPointerCapture(event.pointerId);
+          schedule();
+          return;
+        }
+      }
+      if (event.button === 0 && event.altKey && event.shiftKey) {
+        marquee = { id: event.pointerId, x: event.clientX, y: event.clientY, endX: event.clientX, endY: event.clientY };
+        event.preventDefault();
+        host.setPointerCapture(event.pointerId);
+        schedule();
+        return;
+      }
+      if (event.button !== 0 || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const cell = cellAt(event);
+      if (!cell) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+        anchor: cell.dataset.row + ":" + cell.dataset.column,
+        previous: activeCell, previousEnd: rangeEnd };
+      event.preventDefault();
+      host.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent) => {
+      if (spacingDrag?.id === event.pointerId) {
+        const side = spacingDrag.property.split("-")[1];
+        const delta = spacingDrag.property === "width" ? event.clientX - spacingDrag.x :
+          spacingDrag.property === "height" ? event.clientY - spacingDrag.y : spacingDrag.property === "column-gap" ? event.clientX - spacingDrag.x :
+          spacingDrag.property === "row-gap" ? event.clientY - spacingDrag.y : side === "left" ? spacingDrag.x - event.clientX :
+          side === "right" ? event.clientX - spacingDrag.x :
+          side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
+        const direction = spacingDrag.property.startsWith("padding") ? -1 : 1;
+        spacingDrag.value = Math.max(0, Math.round(spacingDrag.initial + direction * delta));
+        selected?.style.setProperty(spacingDrag.property, spacingDrag.value + "px", "important");
+        schedule();
+        return;
+      }
+      if (marquee?.id === event.pointerId) {
+        marquee.endX = event.clientX;
+        marquee.endY = event.clientY;
+        schedule();
+        return;
+      }
+      if (!drag || drag.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
+      suppressClick = true;
+      activeCell = drag.anchor;
+      const cell = cellAt(event);
+      if (cell) rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      schedule();
+    };
+    const finish = (event: PointerEvent) => {
+      if (spacingDrag?.id === event.pointerId) {
+        const edit = spacingDrag;
+        spacingDrag = null;
+        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
+        else selected?.style.removeProperty(edit.property);
+        schedule();
+        suppressClick = true;
+        if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+        if (event.type !== "pointercancel" && edit.value !== edit.initial)
+          onEditProperty?.(edit.property, edit.value + "px");
+        return;
+      }
+      if (marquee?.id === event.pointerId) {
+        if (event.type !== "pointercancel") {
+          const left = Math.min(marquee.x, event.clientX), right = Math.max(marquee.x, event.clientX);
+          const top = Math.min(marquee.y, event.clientY), bottom = Math.max(marquee.y, event.clientY);
+          additional.clear();
+          if (right - left >= 4 && bottom - top >= 4) {
+            const matches = Array.from(shadow.querySelectorAll<HTMLElement>("[data-editor-id]")).filter(item => {
+              const bounds = item.getBoundingClientRect();
+              return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
+            });
+            matches.filter(item => !matches.some(parent => parent !== item && parent.contains(item))).forEach(item => additional.add(item));
+          }
+        }
+        marquee = null;
+        suppressClick = true;
+        if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+        schedule();
+        return;
+      }
+      if (!drag || drag.id !== event.pointerId) return;
+      if (event.type === "pointercancel") {
+        activeCell = drag.previous;
+        rangeEnd = drag.previousEnd;
+      } else if (!suppressClick) {
+        activeCell = activeCell === drag.anchor && !rangeEnd ? null : drag.anchor;
+        rangeEnd = null;
+      }
+      suppressClick = true;
+      drag = null;
+      if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+      schedule();
+    };
+    host.addEventListener("pointerdown", down);
+    host.addEventListener("pointermove", move);
+    host.addEventListener("pointerup", finish);
+    host.addEventListener("pointercancel", finish);
     const clickHandler = (event: Event) => {
+      if (suppressClick) {
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event instanceof MouseEvent && event.shiftKey && selected) {
+        const cell = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
+          const bounds = node.getBoundingClientRect();
+          return event.clientX >= bounds.left && event.clientX < bounds.right &&
+            event.clientY >= bounds.top && event.clientY < bounds.bottom;
+        });
+        if (cell) {
+          event.preventDefault();
+          event.stopPropagation();
+          const key = cell.dataset.row + ":" + cell.dataset.column;
+          if (event.ctrlKey || event.metaKey) {
+            activeCell ??= key;
+            rangeEnd = key;
+          } else {
+            activeCell = activeCell === key && !rangeEnd ? null : key;
+            rangeEnd = null;
+          }
+          schedule();
+          return;
+        }
+      }
       const target = findEditorElementFromEvent(event);
 
       if (!target) return;
+      if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (additional.has(target)) additional.delete(target);
+        else additional.add(target);
+        schedule();
+        return;
+      }
+      additional.clear();
+      schedule();
 
-      const id = target.getAttribute("data-editor-id") as EditorNodeId | null;
+      const parent = target.parentElement?.closest<HTMLElement>("[data-editor-id]");
+      const chosen = event instanceof MouseEvent && event.altKey && parent ? parent : target;
+      const id = chosen.getAttribute("data-editor-id") as EditorNodeId | null;
 
       if (!id) return;
 
@@ -347,12 +713,53 @@ export function Preview({
       onSelect(id);
     };
 
+    const keyHandler = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (spacingDrag) {
+        const edit = spacingDrag;
+        spacingDrag = null;
+        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
+        else selected?.style.removeProperty(edit.property);
+        if (host.hasPointerCapture(edit.id)) host.releasePointerCapture(edit.id);
+      }
+      if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
+      if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
+      drag = null;
+      marquee = null;
+      activeCell = null;
+      rangeEnd = null;
+      additional.clear();
+      suppressClick = true;
+      event.preventDefault();
+      schedule();
+    };
+    host.addEventListener("keydown", keyHandler);
     shadow.addEventListener("click", clickHandler);
 
     return () => {
+      host.removeEventListener("keydown", keyHandler);
       shadow.removeEventListener("click", clickHandler);
-    };
-  }, [html, css, selectedId, theme, onSelect, onSelectedElement]);
+      host.removeEventListener("pointerdown", down);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerup", finish);
+      host.removeEventListener("pointercancel", finish);
 
-  return <div ref={hostRef} className="preview-shadow-host" />;
+      if (spacingDrag) {
+        if (spacingDrag.original) selected?.style.setProperty(spacingDrag.property, spacingDrag.original, spacingDrag.priority);
+        else selected?.style.removeProperty(spacingDrag.property);
+        if (host.hasPointerCapture(spacingDrag.id)) host.releasePointerCapture(spacingDrag.id);
+      }
+      if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
+      if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
+      shadow.removeEventListener("pointermove", hover);
+      host.removeEventListener("pointerleave", leave);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      overlay.remove();
+    };
+  }, [html, css, selectedId, theme, onSelect, onEditProperty, onSelectedElement]);
+
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" />;
 }

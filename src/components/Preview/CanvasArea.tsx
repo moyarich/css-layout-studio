@@ -12,6 +12,7 @@ type CanvasAreaProps = {
   selection: SelectedPreviewElement | null;
   theme: EditorTheme;
   onSelect: (id: EditorNodeId) => void;
+  onEditProperty?: (property: string, value: string) => void;
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
 
@@ -24,6 +25,7 @@ export function CanvasArea({
   selection,
   theme,
   onSelect,
+  onEditProperty,
   onSelectedElement,
 }: CanvasAreaProps) {
   const layout = selection?.layout;
@@ -39,6 +41,9 @@ export function CanvasArea({
         <div className="canvas-area__selection-crumb">
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
+          <span title="Alt-click an element to select its parent">Alt + click: parent</span>
+          <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">Multi-select</span>
+          {layout?.containerKind?.includes("grid") && <span>Shift + drag: grid area</span>}
         </div>
         {layout?.showLayoutUi ? (
           <span
@@ -58,6 +63,7 @@ export function CanvasArea({
             selectedId={selectedId}
             theme={theme}
             onSelect={onSelect}
+            onEditProperty={onEditProperty}
             onSelectedElement={onSelectedElement}
           />
         </div>

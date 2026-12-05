@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { Monitor, Tablet, Smartphone } from "lucide-react";
 import { LivePreview } from "./LivePreview";
 import { CanvasArea } from "../Preview/CanvasArea";
@@ -44,7 +44,10 @@ export function StudioLivePreview({
     theme,
     selectNode,
     refreshComputed,
+    editDeclaration,
+    preferredRule,
   } = useStudio();
+  const editProperty = useCallback((property: string, value: string) => editDeclaration(preferredRule, property, value), [editDeclaration, preferredRule]);
   const viewport =
     viewports.find((viewport) => viewport.id === device) ??
     viewports.find((viewport) => viewport.id === defaultViewport) ??
@@ -86,6 +89,7 @@ export function StudioLivePreview({
         selection={previewSelection}
         theme={theme}
         onSelect={selectNode}
+        onEditProperty={css?.edit ? editProperty : undefined}
         onSelectedElement={refreshComputed}
       />
     </LivePreview>
