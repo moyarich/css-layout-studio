@@ -259,6 +259,21 @@ try {
     return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
   }, widthBeforeKeyboard);
 
+  // Native spacing controls support keyboard activation and authored CSS updates.
+  const spacing = page.getByRole("combobox", { name: "Spacing property" });
+  await spacing.selectOption("column-gap");
+  const increaseGap = page.getByRole("button", { name: "Increase spacing by 1 pixel", exact: true });
+  await increaseGap.press("Enter");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && getComputedStyle(grid).columnGap === "38px";
+  });
+  await page.getByRole("button", { name: "Decrease spacing by 1 pixel", exact: true }).press("Enter");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && getComputedStyle(grid).columnGap === "37px";
+  });
+
   // Keyboard selection follows the authored hierarchy and returns to the grid.
   await canvasHost.focus();
   await page.keyboard.press("ArrowRight");
