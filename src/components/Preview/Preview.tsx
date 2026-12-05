@@ -656,6 +656,10 @@ export function Preview({
         if (handle) {
           handle.classList.add("is-keyboard-active");
           host.setAttribute("aria-label", "Layout preview canvas, " + keyboardHandle + " handle");
+        } else {
+          keyboardHandle = null;
+          keyboardHandleRef.current.property = null;
+          host.setAttribute("aria-label", "Layout preview canvas");
         }
       }
     };
@@ -688,7 +692,13 @@ export function Preview({
     const down = (event: PointerEvent) => {
       if (spacingDrag || drag || marquee || !event.isPrimary) return;
       suppressClick = false;
-      if (event.button === 0) host.focus({ preventScroll: true });
+      if (event.button === 0) {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        host.focus({ preventScroll: true });
+        schedule();
+      }
       if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
         const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-zero-spacing, .studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
@@ -904,7 +914,8 @@ export function Preview({
             const initial = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
             if (Number.isFinite(initial)) {
               const step = event.shiftKey ? 10 : 1;
-              const next = Math.max(0, initial + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step));
+              const requested = initial + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step);
+              const next = property.startsWith("margin-") ? requested : Math.max(0, requested);
               if (next !== initial) onEditProperties({ [property]: next + "px" });
             }
             event.preventDefault();
@@ -968,7 +979,7 @@ export function Preview({
         if (next !== initial) onEditProperties({ [property]: next + "px" });
         return;
       }
-      if (keyboardHandle) {
+      if (keyboardHandle && !spacingDrag && !drag && !marquee) {
         keyboardHandle = null;
         keyboardHandleRef.current.property = null;
         host.setAttribute("aria-label", "Layout preview canvas");
