@@ -353,7 +353,7 @@ export function Preview({
     }
     const additional = selection.additional;
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
-    type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number };
+    type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
     const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
       for (const item of edit.properties) {
@@ -534,8 +534,10 @@ export function Preview({
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          style.writingMode === "horizontal-tb") {
-        const horizontal = style.flexDirection.startsWith("row");
+          ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode)) {
+        const row = style.flexDirection.startsWith("row");
+        const verticalWriting = style.writingMode !== "horizontal-tb";
+        const horizontal = row !== verticalWriting;
         const mainStart = (r: DOMRect) => horizontal ? r.left : r.top;
         const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
         const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
@@ -566,8 +568,8 @@ export function Preview({
           });
           outline.append(gap);
         };
-        const mainProperty = horizontal ? "column-gap" : "row-gap";
-        const crossProperty = horizontal ? "row-gap" : "column-gap";
+        const mainProperty = row ? "column-gap" : "row-gap";
+        const crossProperty = row ? "row-gap" : "column-gap";
         const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
         const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
         for (const line of lines) {
@@ -644,9 +646,21 @@ export function Preview({
           if (!style) return;
           const properties = property.split(",").map(property => {
             const initial = parseFloat(style.getPropertyValue(property)) || 0;
-            const direction = property === "width" && band?.dataset.corner?.endsWith("l") ||
+            const verticalWriting = style.writingMode !== "horizontal-tb";
+            const isGap = property === "column-gap" || property === "row-gap";
+            const inline = property === "column-gap";
+            const axis: "x" | "y" = isGap
+              ? (inline !== verticalWriting ? "x" : "y")
+              : /^(width|padding-left|padding-right|margin-left|margin-right)$/.test(property) ? "x" : "y";
+            let direction = property === "width" && band?.dataset.corner?.endsWith("l") ||
               property === "height" && band?.dataset.corner?.startsWith("t") ? -1 : 1;
-            return { property, initial, value: initial, direction, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
+            if (isGap) {
+              const flex = style.display === "flex" || style.display === "inline-flex";
+              const mainAxis = flex && (style.flexDirection.startsWith("row") === inline);
+              const reverse = inline ? style.direction === "rtl" : style.writingMode === "vertical-rl";
+              direction = reverse !== (flex && (mainAxis ? style.flexDirection.endsWith("reverse") : style.flexWrap === "wrap-reverse")) ? -1 : 1;
+            }
+            return { property, initial, value: initial, direction, axis, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
           });
           spacingDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, properties };
           event.preventDefault();
@@ -677,9 +691,8 @@ export function Preview({
           const side = item.property.split("-")[1];
           const dx = event.clientX - spacingDrag.x;
           const dy = event.clientY - spacingDrag.y;
-          const delta = item.property === "width" || item.property === "column-gap" ? dx :
-            item.property === "height" || item.property === "row-gap" ? dy :
-            side === "left" ? -dx : side === "right" ? dx : side === "top" ? -dy : dy;
+          const axisDelta = item.axis === "x" ? dx : dy;
+          const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
           const direction = item.property.startsWith("padding") ? -1 : item.direction;
           item.value = Math.max(0, Math.round(item.initial + direction * delta));
           selected?.style.setProperty(item.property, item.value + "px", "important");
