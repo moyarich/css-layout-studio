@@ -460,6 +460,35 @@ try {
   });
   await page.getByRole("button", { name: "Clear inspector search" }).click();
 
+  // Batch inspector edits must not mutate unrelated authored elements or CSS.
+  const article = canvasHost.locator(".article");
+  const supporting = canvasHost.locator(".supporting-content");
+  const aside = canvasHost.locator(".aside");
+  await article.click();
+  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 2, y: 2 } });
+  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
+  const unaffectedStyle = await aside.getAttribute("style");
+  const unchangedStylesheet = await canvasHost.locator("#preview-styles").textContent();
+  await page.getByRole("searchbox", { name: "Search inspector properties" }).fill("top-right radius");
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  const batchRadius = page.locator(".range-widget-wrapper").filter({
+    has: page.getByText("Top-right radius", { exact: true }),
+  });
+  await batchRadius.getByRole("button", { name: "Input mode" }).click();
+  await batchRadius.getByRole("menuitemradio", { name: "CSS value" }).click();
+  const batchInput = batchRadius.getByRole("textbox", { name: "Top-right radius" });
+  await batchInput.fill("19px");
+  await batchInput.blur();
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return [".article", ".supporting-content"].every(selector =>
+      (root?.querySelector(selector) as HTMLElement | null)?.style.borderTopRightRadius === "19px");
+  });
+  assert.equal(await aside.getAttribute("style"), unaffectedStyle);
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), unchangedStylesheet);
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   assert.equal(await page.locator(".live-card").count(), 1);
   assert.equal(await page.locator(".source-peek").count(), 0);
