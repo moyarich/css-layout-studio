@@ -587,20 +587,37 @@ export function Preview({
         const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
         const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
         const crossEnd = (r: DOMRect) => horizontal ? r.bottom : r.right;
+        // Use order-modified document order and the physical main-axis direction.
+        // A wrapped line restarts along the main axis even when cross alignment
+        // gives its items disjoint border boxes.
+        const inlineReverse = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
+        const blockReverse = style.writingMode.endsWith("-rl");
+        const mainReverse = (row ? inlineReverse : blockReverse) !== style.flexDirection.endsWith("-reverse");
         const items = getLayoutItems(selected)
-          .map(item => item.getBoundingClientRect())
-          .filter(item => item.width > 0 && item.height > 0)
-          .sort((a, b) => crossStart(a) - crossStart(b));
-        // Group overlapping cross-axis intervals into visual flex lines.
+          .map((item, index) => {
+            const bounds = item.getBoundingClientRect();
+            const computed = getComputedStyle(item);
+            const margin = (side: string) => parseFloat(computed.getPropertyValue("margin-" + side)) || 0;
+            const left = bounds.left - margin("left");
+            const top = bounds.top - margin("top");
+            const right = bounds.right + margin("right");
+            const bottom = bounds.bottom + margin("bottom");
+            return { index, order: parseInt(computed.order, 10) || 0, bounds,
+              outer: new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top)) };
+          })
+          .filter(item => item.bounds.width > 0 && item.bounds.height > 0)
+          .sort((a, b) => a.order - b.order || a.index - b.index);
         const lines: DOMRect[][] = [];
-        for (const item of items) {
-          const line = style.flexWrap === "nowrap" ? lines[0] :
-            lines.find(line => line.some(other =>
-              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other) &&
-              (mainEnd(item) <= mainStart(other) + 1 || mainStart(item) >= mainEnd(other) - 1)));
-          if (line) line.push(item);
-          else lines.push([item]);
+        let previous: DOMRect | null = null;
+        for (const { outer } of items) {
+          const restart = previous && (mainReverse
+            ? mainEnd(outer) > mainStart(previous) + 1
+            : mainStart(outer) < mainEnd(previous) - 1);
+          if (!lines.length || (style.flexWrap !== "nowrap" && restart)) lines.push([]);
+          lines[lines.length - 1].push(outer);
+          previous = outer;
         }
+        lines.sort((a, b) => Math.min(...a.map(crossStart)) - Math.min(...b.map(crossStart)));
         const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string, zero = false) => {
           if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
@@ -617,8 +634,14 @@ export function Preview({
         };
         const mainProperty = row ? "column-gap" : "row-gap";
         const crossProperty = row ? "row-gap" : "column-gap";
-        const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
-        const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
+        const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+        const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const resolveGap = (property: string, size: number) => {
+          const value = style.getPropertyValue(property);
+          return value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
+        };
+        const mainGap = resolveGap(mainProperty, horizontal ? contentWidth : contentHeight);
+        const crossGap = resolveGap(crossProperty, horizontal ? contentHeight : contentWidth);
         for (const line of lines) {
           line.sort((a, b) => mainStart(a) - mainStart(b));
           for (let i = 1; i < line.length; i++) {
