@@ -2,6 +2,7 @@ import { useCallback, type ReactNode } from "react";
 import { Monitor, Tablet, Smartphone } from "lucide-react";
 import { LivePreview } from "./LivePreview";
 import { CanvasArea } from "../Preview/CanvasArea";
+import { getExpandedRuleDeclarations } from "../../editor/css";
 import { preferredSelector } from "../../editor/html";
 import type { PageSource } from "../../studio/source-types";
 import { useStudio } from "../../studio/StudioContext";
@@ -39,6 +40,9 @@ export function StudioLivePreview({
     previewHtml,
     previewCss,
     document,
+    canvasSelection,
+    selectionSnapshot,
+    publishSelection,
     selectedHastElement,
     previewSelection,
     theme,
@@ -46,8 +50,34 @@ export function StudioLivePreview({
     refreshComputed,
     editDeclarations,
     preferredRule,
+    selectedElement,
   } = useStudio();
-  const editProperties = useCallback((declarations: Record<string, string>) => editDeclarations(preferredRule, declarations), [editDeclarations, preferredRule]);
+  // Convert pixel-based visual deltas back to simple authored relative units.
+  // Only use the actual target rule; complex expressions remain explicit pixels.
+  const editProperties = useCallback((declarations: Record<string, string>) => {
+    const authored = preferredRule ? getExpandedRuleDeclarations(preferredRule) : {};
+    const style = selectedElement ? getComputedStyle(selectedElement) : null;
+    const view = selectedElement?.ownerDocument.defaultView;
+    const root = selectedElement?.ownerDocument.documentElement;
+    const converted = Object.fromEntries(Object.entries(declarations).map(([property, value]) => {
+      const unit = authored[property]?.value.match(/^-?(?:\d*\.)?\d+(em|rem|vw|vh|vmin|vmax|%)$/i)?.[1].toLowerCase();
+      if (!unit || !style || !view || !root || !/^-?(?:\d*\.)?\d+px$/.test(value)) return [property, value];
+      let scale = unit === "em" ? parseFloat(style.fontSize) :
+        unit === "rem" ? parseFloat(view.getComputedStyle(root).fontSize) :
+        unit === "vw" ? view.innerWidth / 100 : unit === "vh" ? view.innerHeight / 100 :
+        unit === "vmin" ? Math.min(view.innerWidth, view.innerHeight) / 100 :
+        unit === "vmax" ? Math.max(view.innerWidth, view.innerHeight) / 100 : 0;
+      if (unit === "%") {
+        const original = parseFloat(authored[property].value);
+        const resolved = style.getPropertyValue(property);
+        // A nonzero percentage with a pixel-resolved computed value gives
+        // the actual containing-block scale without guessing its dimensions.
+        if (original && /^-?(?:\d*\.)?\d+px$/.test(resolved)) scale = parseFloat(resolved) / original;
+      }
+      return [property, Number.isFinite(scale) && scale > 0 ? Number((parseFloat(value) / scale).toFixed(6)) + unit : value];
+    }));
+    editDeclarations(preferredRule, converted);
+  }, [editDeclarations, preferredRule, selectedElement]);
   const viewport =
     viewports.find((viewport) => viewport.id === device) ??
     viewports.find((viewport) => viewport.id === defaultViewport) ??
@@ -80,6 +110,9 @@ export function StudioLivePreview({
       }
     >
       <CanvasArea
+        canvasSelection={canvasSelection}
+        selectionVersion={selectionSnapshot}
+        onSelectionChange={publishSelection}
         html={html?.edit ? previewHtml : (html?.code ?? "")}
         css={css?.edit ? previewCss : (css?.code ?? "")}
         selectedId={document.selectedNodeId}

@@ -15,7 +15,12 @@ export type SelectedPreviewElement = {
   layout: ElementLayoutInfo;
 };
 
+export type CanvasSelection = { primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null };
+
 type Props = {
+  selectionVersion?: unknown;
+  canvasSelection: { current: CanvasSelection };
+  onSelectionChange?: () => void;
   html: string;
   css: string;
   selectedId: EditorNodeId | null;
@@ -262,6 +267,9 @@ function findEditorElementFromEvent(event: Event): HTMLElement | null {
 }
 
 export function Preview({
+  selectionVersion,
+  canvasSelection,
+  onSelectionChange,
   html,
   css,
   selectedId,
@@ -272,7 +280,11 @@ export function Preview({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
-  const selectionRef = useRef<{ primary: EditorNodeId | null; additional: Set<HTMLElement>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
+  const redrawRef = useRef<(() => void) | null>(null);
+  const selectionRef = canvasSelection;
+  const keyboardHandleRef = useRef<{ primary: EditorNodeId | null; property: string | null }>({ primary: null, property: null });
+
+  useEffect(() => { redrawRef.current?.(); }, [selectionVersion]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -307,9 +319,6 @@ export function Preview({
     styleElement.textContent = `${previewCss}\n${css}`;
     previewRoot.dataset.theme = theme;
     if (renderedHtmlRef.current !== html) {
-      selectionRef.current.additional.clear();
-      selectionRef.current.activeCell = null;
-      selectionRef.current.rangeEnd = null;
       previewRoot.innerHTML = html;
       renderedHtmlRef.current = html;
     }
@@ -355,6 +364,16 @@ export function Preview({
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
+    // Clamp only resolved pixel constraints. Intrinsic/percentage constraints remain
+    // under browser control; never interpret a percentage as pixels.
+    const resizeValue = (property: string, requested: number) => {
+      const style = getComputedStyleForElement(selected);
+      if (!style || !["width", "height"].includes(property)) return Math.max(0, requested);
+      const pixel = (value: string, fallback: number) => /^-?\d+(?:\.\d+)?px$/.test(value) ? parseFloat(value) : fallback;
+      const min = pixel(style.getPropertyValue("min-" + property), 0);
+      const max = pixel(style.getPropertyValue("max-" + property), Infinity);
+      return Math.max(min, Math.min(max, requested));
+    };
     const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
       for (const item of edit.properties) {
         if (item.original) selected?.style.setProperty(item.property, item.original, item.priority);
@@ -362,7 +381,11 @@ export function Preview({
       }
     };
     let frame = 0;
+    const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
+    if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
+    let keyboardHandle = keyboardHandleRef.current.property;
     const draw = () => {
+      if (!drag && !marquee) onSelectionChange?.();
       overlay.replaceChildren();
       const origin = host.getBoundingClientRect();
       if (spacingDrag) {
@@ -387,8 +410,9 @@ export function Preview({
         return node;
       };
       if (hovered && hovered !== selected) box(hovered, "is-hovered");
-      for (const item of additional) {
-        if (item !== selected && item.isConnected) box(item, "is-additional");
+      for (const id of additional) {
+        const item = previewRoot.querySelector<HTMLElement>(`[data-editor-id="${CSS.escape(id)}"]`);
+        if (item && item !== selected) box(item, "is-additional");
       }
       if (marquee) {
         const region = document.createElement("div");
@@ -468,8 +492,7 @@ export function Preview({
         };
         const columns = tracks(style.gridTemplateColumns);
         const rows = tracks(style.gridTemplateRows);
-        const gapX = parseFloat(style.columnGap) || 0;
-        const gapY = parseFloat(style.rowGap) || 0;
+        const resolveGap = (value: string, size: number) => value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
         const startX = selected.clientLeft + (parseFloat(style.paddingLeft) || 0);
         const startY = selected.clientTop + (parseFloat(style.paddingTop) || 0);
         // Resolve content alignment against the content box, not the border box.
@@ -491,13 +514,15 @@ export function Preview({
         };
         const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
         const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const gapX = resolveGap(style.columnGap, style.writingMode === "horizontal-tb" ? contentWidth : contentHeight);
+        const gapY = resolveGap(style.rowGap, style.writingMode === "horizontal-tb" ? contentHeight : contentWidth);
         const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
         if (columns.length && rows.length && columns.length * rows.length <= 400 &&
-            ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode) &&
+            ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode) &&
             supported(style.justifyContent) && supported(style.alignContent)) {
-          const rtl = style.direction === "rtl";
+          const rtl = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
           const vertical = style.writingMode !== "horizontal-tb";
-          const reverseBlock = style.writingMode === "vertical-rl";
+          const reverseBlock = style.writingMode.endsWith("-rl");
           const inlineSize = vertical ? contentHeight : contentWidth;
           const blockSize = vertical ? contentWidth : contentHeight;
           const justification = style.justifyContent.replace(/\b(left|right)$/, side =>
@@ -559,7 +584,7 @@ export function Preview({
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode)) {
+          ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode)) {
         const row = style.flexDirection.startsWith("row");
         const verticalWriting = style.writingMode !== "horizontal-tb";
         const horizontal = row !== verticalWriting;
@@ -567,19 +592,37 @@ export function Preview({
         const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
         const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
         const crossEnd = (r: DOMRect) => horizontal ? r.bottom : r.right;
+        // Use order-modified document order and the physical main-axis direction.
+        // A wrapped line restarts along the main axis even when cross alignment
+        // gives its items disjoint border boxes.
+        const inlineReverse = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
+        const blockReverse = style.writingMode.endsWith("-rl");
+        const mainReverse = (row ? inlineReverse : blockReverse) !== style.flexDirection.endsWith("-reverse");
         const items = getLayoutItems(selected)
-          .map(item => item.getBoundingClientRect())
-          .filter(item => item.width > 0 && item.height > 0)
-          .sort((a, b) => crossStart(a) - crossStart(b));
-        // Group overlapping cross-axis intervals into visual flex lines.
+          .map((item, index) => {
+            const bounds = item.getBoundingClientRect();
+            const computed = getComputedStyle(item);
+            const margin = (side: string) => parseFloat(computed.getPropertyValue("margin-" + side)) || 0;
+            const left = bounds.left - margin("left");
+            const top = bounds.top - margin("top");
+            const right = bounds.right + margin("right");
+            const bottom = bounds.bottom + margin("bottom");
+            return { index, order: parseInt(computed.order, 10) || 0, bounds,
+              outer: new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top)) };
+          })
+          .filter(item => item.bounds.width > 0 && item.bounds.height > 0)
+          .sort((a, b) => a.order - b.order || a.index - b.index);
         const lines: DOMRect[][] = [];
-        for (const item of items) {
-          const line = style.flexWrap === "nowrap" ? lines[0] :
-            lines.find(line => line.some(other =>
-              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other)));
-          if (line) line.push(item);
-          else lines.push([item]);
+        let previous: DOMRect | null = null;
+        for (const { outer } of items) {
+          const restart = previous && (mainReverse
+            ? mainEnd(outer) > mainStart(previous) + 1
+            : mainStart(outer) < mainEnd(previous) - 1);
+          if (!lines.length || (style.flexWrap !== "nowrap" && restart)) lines.push([]);
+          lines[lines.length - 1].push(outer);
+          previous = outer;
         }
+        lines.sort((a, b) => Math.min(...a.map(crossStart)) - Math.min(...b.map(crossStart)));
         const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string, zero = false) => {
           if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
@@ -596,8 +639,14 @@ export function Preview({
         };
         const mainProperty = row ? "column-gap" : "row-gap";
         const crossProperty = row ? "row-gap" : "column-gap";
-        const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
-        const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
+        const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+        const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const resolveGap = (property: string, size: number) => {
+          const value = style.getPropertyValue(property);
+          return value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
+        };
+        const mainGap = resolveGap(mainProperty, horizontal ? contentWidth : contentHeight);
+        const crossGap = resolveGap(crossProperty, horizontal ? contentHeight : contentWidth);
         for (const line of lines) {
           line.sort((a, b) => mainStart(a) - mainStart(b));
           for (let i = 1; i < line.length; i++) {
@@ -633,11 +682,23 @@ export function Preview({
         }
         outline.append(marker);
       }
+      if (keyboardHandle) {
+        const handle = Array.from(outline.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap")).find(node => handleKey(node) === keyboardHandle);
+        if (handle) {
+          handle.classList.add("is-keyboard-active");
+          host.setAttribute("aria-label", "Layout preview canvas, " + keyboardHandle + " handle");
+        } else {
+          keyboardHandle = null;
+          keyboardHandleRef.current.property = null;
+          host.setAttribute("aria-label", "Layout preview canvas");
+        }
+      }
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     };
+    redrawRef.current = schedule;
     const hover = (event: Event) => {
       hovered = findEditorElementFromEvent(event);
       schedule();
@@ -663,7 +724,13 @@ export function Preview({
     const down = (event: PointerEvent) => {
       if (spacingDrag || drag || marquee || !event.isPrimary) return;
       suppressClick = false;
-      if (event.button === 0) host.focus({ preventScroll: true });
+      if (event.button === 0) {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        host.focus({ preventScroll: true });
+        schedule();
+      }
       if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
         const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-zero-spacing, .studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
@@ -686,7 +753,7 @@ export function Preview({
             if (isGap) {
               const flex = style.display === "flex" || style.display === "inline-flex";
               const mainAxis = flex && (style.flexDirection.startsWith("row") === inline);
-              const reverse = inline ? style.direction === "rtl" : style.writingMode === "vertical-rl";
+              const reverse = inline ? (style.direction === "rtl") !== (style.writingMode === "sideways-lr") : style.writingMode.endsWith("-rl");
               direction = reverse !== (flex && (mainAxis ? style.flexDirection.endsWith("reverse") : style.flexWrap === "wrap-reverse")) ? -1 : 1;
             }
             return { property, initial, value: initial, direction, axis, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
@@ -723,7 +790,7 @@ export function Preview({
           const axisDelta = item.axis === "x" ? dx : dy;
           const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
           const direction = item.property.startsWith("padding") ? -1 : item.direction;
-          item.value = Math.max(0, Math.round(item.initial + direction * delta));
+          item.value = resizeValue(item.property, Math.round(item.initial + direction * delta));
           selected?.style.setProperty(item.property, item.value + "px", "important");
         }
         schedule();
@@ -768,7 +835,7 @@ export function Preview({
               const bounds = item.getBoundingClientRect();
               return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
             });
-            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => additional.add(item));
+            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => { const id = item.getAttribute("data-editor-id") as EditorNodeId | null; if (id) additional.add(id); });
           }
         }
         marquee = null;
@@ -829,8 +896,10 @@ export function Preview({
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (target === selected || additional.has(target)) additional.delete(target);
-        else additional.add(target);
+        const id = target.getAttribute("data-editor-id") as EditorNodeId | null;
+        if (!id) return;
+        if (target === selected || additional.has(id)) additional.delete(id);
+        else additional.add(id);
         schedule();
         return;
       }
@@ -855,6 +924,36 @@ export function Preview({
       // Only handle shortcuts on the canvas itself, not authored inputs.
       if (event.composedPath()[0] !== host) return;
       if (event.key !== "Escape") {
+        if (!spacingDrag && !drag && !marquee && selected && onEditProperties &&
+            !event.ctrlKey && !event.metaKey && !event.altKey) {
+          // Enter cycles existing visual spacing guides; arrows move the active
+          // guide. Tab remains free to leave the canvas.
+          if (event.key === "Enter") {
+            const handles = [...new Set(Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap"), handleKey).filter(Boolean))];
+            if (handles.length) {
+              const index = keyboardHandle ? handles.indexOf(keyboardHandle) : -1;
+              keyboardHandle = handles[(index + (event.shiftKey && index >= 0 ? handles.length - 1 : 1)) % handles.length];
+              keyboardHandleRef.current.property = keyboardHandle;
+              event.preventDefault();
+              schedule();
+              return;
+            }
+          }
+          if (keyboardHandle && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+            const style = getComputedStyleForElement(selected);
+            const property = keyboardHandle;
+            const raw = style?.getPropertyValue(property).trim() ?? "";
+            const initial = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
+            if (Number.isFinite(initial)) {
+              const step = event.shiftKey ? 10 : 1;
+              const requested = initial + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step);
+              const next = property.startsWith("margin-") ? requested : Math.max(0, requested);
+              if (next !== initial) onEditProperties({ [property]: next + "px" });
+            }
+            event.preventDefault();
+            return;
+          }
+        }
         if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
@@ -908,7 +1007,16 @@ export function Preview({
         const step = event.shiftKey ? 10 : 1;
         const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
         event.preventDefault();
-        onEditProperties({ [property]: Math.max(0, initial + delta) + "px" });
+        const next = resizeValue(property, initial + delta);
+        if (next !== initial) onEditProperties({ [property]: next + "px" });
+        return;
+      }
+      if (keyboardHandle && !spacingDrag && !drag && !marquee) {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        event.preventDefault();
+        schedule();
         return;
       }
       if (spacingDrag) {
@@ -932,6 +1040,7 @@ export function Preview({
     shadow.addEventListener("click", clickHandler);
 
     return () => {
+      host.setAttribute("aria-label", "Layout preview canvas");
       host.removeEventListener("keydown", keyHandler);
       shadow.removeEventListener("click", clickHandler);
       host.removeEventListener("pointerdown", down);
@@ -952,9 +1061,10 @@ export function Preview({
       window.removeEventListener("resize", schedule);
       observer.disconnect();
       cancelAnimationFrame(frame);
+      redrawRef.current = null;
       overlay.remove();
     };
-  }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
+  }, [canvasSelection, onSelectionChange, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CanvasArea } from "../components/Preview/CanvasArea";
-import type { SelectedPreviewElement } from "../components/Preview/Preview";
+import type { CanvasSelection, SelectedPreviewElement } from "../components/Preview/Preview";
 import type { EditorNodeId } from "../editor/types";
 import type { EditorTheme } from "../editor/types";
 
@@ -46,6 +46,7 @@ function CanvasStory({
   selectedLabel,
   theme,
 }: CanvasStoryProps) {
+  const canvasSelection = useRef<CanvasSelection>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
   const [selectedId, setSelectedId] = useState<EditorNodeId>(initialSelectedId);
   const [selection, setSelection] = useState<SelectedPreviewElement | null>(
     null,
@@ -56,6 +57,7 @@ function CanvasStory({
   return (
     <div style={{ height: 760, display: "grid" }}>
       <CanvasArea
+        canvasSelection={canvasSelection}
         html={html}
         css={css}
         selectedId={selectedId}

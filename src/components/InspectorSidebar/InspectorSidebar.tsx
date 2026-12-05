@@ -12,6 +12,7 @@ export function InspectorSidebar({
 }) {
   const {
     document,
+    selectionSnapshot,
     selectedElement,
     computed,
     preferredRule,
@@ -22,6 +23,7 @@ export function InspectorSidebar({
   return (
     <aside className="studio-inspector" aria-label="Layout inspector">
       <div className="inspector-sidebar-heading">{title}</div>
+      {selectionSnapshot.additional.size > 0 && <p role="status" className="inspector-selection-summary">{selectionSnapshot.additional.size + 1} elements selected · editing primary selection</p>}
       <div className="inspector-content">
         <Inspector
           cssAst={document.cssAst}

@@ -1,9 +1,12 @@
 import { Boxes } from "lucide-react";
 import type { EditorNodeId, EditorTheme } from "../../editor/types";
-import { Preview, type SelectedPreviewElement } from "./Preview";
+import { Preview, type CanvasSelection, type SelectedPreviewElement } from "./Preview";
 import "./CanvasArea.css";
 
 type CanvasAreaProps = {
+  canvasSelection: { current: CanvasSelection };
+  selectionVersion?: CanvasSelection;
+  onSelectionChange?: () => void;
   className?: string;
   html: string;
   css: string;
@@ -18,6 +21,9 @@ type CanvasAreaProps = {
 
 export function CanvasArea({
   className,
+  canvasSelection,
+  selectionVersion,
+  onSelectionChange,
   html,
   css,
   selectedId,
@@ -42,7 +48,7 @@ export function CanvasArea({
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
           <span title="Alt-click an element to select its parent">Alt + click: parent</span>
-          {onEditProperties && <span title="Focus canvas, then Alt + arrows to resize by 1px; add Shift for 10px">Alt + arrows: resize</span>}
+          {onEditProperties && <span title="Focus canvas, then Alt + arrows to resize; Enter cycles spacing guides, arrows adjust, Escape exits; add Shift for 10px">Alt + arrows: resize</span>}
           <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">Multi-select</span>
           {layout?.containerKind?.includes("grid") && <span title="Shift + arrows also extends the grid range">Shift + drag: grid area</span>}
         </div>
@@ -59,6 +65,9 @@ export function CanvasArea({
       <div className="canvas-area__scroll">
         <div className="canvas-area__frame">
           <Preview
+            canvasSelection={canvasSelection}
+            selectionVersion={selectionVersion}
+            onSelectionChange={onSelectionChange}
             html={html}
             css={css}
             selectedId={selectedId}

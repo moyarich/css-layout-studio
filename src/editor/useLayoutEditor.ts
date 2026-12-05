@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Rule } from "css-tree";
 import {
   appendRuleWithDeclaration,
@@ -29,7 +29,7 @@ import {
   BORDER_FIELDS,
   BORDER_RADIUS_FIELDS,
 } from "../components/Inspector/CSSFields";
-import type { SelectedPreviewElement } from "../components/Preview/Preview";
+import type { CanvasSelection, SelectedPreviewElement } from "../components/Preview/Preview";
 
 const COMPUTED_PROPERTIES = [
   "display",
@@ -86,6 +86,21 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   // Keep the authored/formatted editor buffer separate from the executable
   // AST. Regenerating this string from css-tree on every render minifies it and
   // can overwrite Monaco while the user is typing.
+  // Shared selection survives preview remounts; IDs never retain detached DOM nodes.
+  const canvasSelection = useRef<{ primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
+  const [selectionSnapshot, setSelectionSnapshot] = useState<CanvasSelection>(() => ({ ...canvasSelection.current, additional: new Set() }));
+  const publishSelection = useCallback(() => {
+    const next = canvasSelection.current;
+    setSelectionSnapshot(previous => previous.primary === next.primary &&
+      previous.activeCell === next.activeCell && previous.rangeEnd === next.rangeEnd &&
+      previous.additional.size === next.additional.size &&
+      [...next.additional].every(id => previous.additional.has(id))
+      ? previous : { ...next, additional: new Set(next.additional) });
+  }, []);
+  const clearCanvasSelection = () => {
+    canvasSelection.current = { primary: null, additional: new Set(), activeCell: null, rangeEnd: null };
+    publishSelection();
+  };
   const [cssSource, setCssSource] = useState(initialPreset.css.trim());
   const [selectedElement, setSelectedElement] = useState<HTMLElement | null>(
     null,
@@ -144,8 +159,22 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   }, []);
 
   const selectNode = useCallback((id: EditorNodeId) => {
+    const current = canvasSelection.current;
+    current.primary = id;
+    current.additional.clear();
+    current.activeCell = null;
+    current.rangeEnd = null;
+    publishSelection();
     setDocument((current) => ({ ...current, selectedNodeId: id }));
-  }, []);
+  }, [publishSelection]);
+
+  const toggleAdditionalNode = useCallback((id: EditorNodeId) => {
+    const current = canvasSelection.current;
+    if (!current.primary || current.primary === id) return;
+    if (current.additional.has(id)) current.additional.delete(id);
+    else current.additional.add(id);
+    publishSelection();
+  }, [publishSelection]);
 
   const editDeclarations = useCallback(
     (rule: Rule | null, declarations: Record<string, string>) => {
@@ -188,6 +217,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   );
 
   const loadPreset = (preset: PresetSource) => {
+    clearCanvasSelection();
     setDocument(createEditorDocument(preset));
     setCssSource(preset.css.trim());
     setSourceError(null);
@@ -199,6 +229,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   const applyHtmlSource = (source: string) => {
     try {
       const htmlAst = parseHtmlSource(source);
+      clearCanvasSelection();
       setDocument((current) => ({
         ...current,
         htmlAst,
@@ -234,6 +265,9 @@ export function useLayoutEditor(initialPreset: PresetSource) {
 
   return {
     document,
+    canvasSelection,
+    selectionSnapshot,
+    publishSelection,
     htmlSource,
     cssSource,
     previewHtml,
@@ -246,6 +280,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     preferredRule,
     refreshComputed,
     selectNode,
+    toggleAdditionalNode,
     editDeclaration,
     editDeclarations,
     resetDeclaration,
