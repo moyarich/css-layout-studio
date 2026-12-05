@@ -1035,11 +1035,20 @@ export function getMatchingRules(
 ): MatchingRule[] {
   const rules: MatchingRule[] = [];
 
-  csstree.walk(ast, function (this: any, node: any) {
-    if (node.type !== "Rule" || this.atrule) {
-      return;
-    }
-
+  // Walk only active conditional blocks. The preview lives in a shadow
+  // root, so media queries use the same document viewport as authored CSS.
+  const visit = (children: StyleSheet["children"] | Block["children"]) => {
+    children.forEach(node => {
+      if (node.type === "Atrule") {
+        if (!node.block) return;
+        const condition = node.prelude ? csstree.generate(node.prelude) : "";
+        const view = element.ownerDocument.defaultView;
+        if (node.name === "media" && view?.matchMedia(condition).matches) visit(node.block.children);
+        else if (node.name === "supports" && view?.CSS.supports(condition)) visit(node.block.children);
+        // Container queries, scope and layers require separate cascade context.
+        return;
+      }
+      if (node.type !== "Rule") return;
     const rule = node as Rule;
 
     if (!rule.prelude || rule.prelude.type === "Raw") {
@@ -1060,7 +1069,9 @@ export function getMatchingRules(
       }
     });
     if (best) rules.push({ rule, selector, specificity: best });
-  });
+    });
+  };
+  visit(ast.children);
 
   // Stable sort preserves source order for equal specificity. The existing
   // declaration merge then resolves importance before this cascade order.
