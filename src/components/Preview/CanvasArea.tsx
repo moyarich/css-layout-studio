@@ -1,9 +1,10 @@
 import { Boxes } from "lucide-react";
 import type { EditorNodeId, EditorTheme } from "../../editor/types";
-import { Preview, type SelectedPreviewElement } from "./Preview";
+import { Preview, type CanvasSelection, type SelectedPreviewElement } from "./Preview";
 import "./CanvasArea.css";
 
 type CanvasAreaProps = {
+  canvasSelection: { current: CanvasSelection };
   className?: string;
   html: string;
   css: string;
@@ -18,6 +19,7 @@ type CanvasAreaProps = {
 
 export function CanvasArea({
   className,
+  canvasSelection,
   html,
   css,
   selectedId,
@@ -59,6 +61,7 @@ export function CanvasArea({
       <div className="canvas-area__scroll">
         <div className="canvas-area__frame">
           <Preview
+            canvasSelection={canvasSelection}
             html={html}
             css={css}
             selectedId={selectedId}
