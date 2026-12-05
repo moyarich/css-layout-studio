@@ -236,11 +236,8 @@ try {
   await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
   await canvasHost.evaluate(host => {
     // Chromium uses pointer ID 1 for the primary mouse.
-    assertPointerCapture(host);
-    function assertPointerCapture(element: Element) {
-      if (!element.hasPointerCapture(1)) throw new Error("Expected active pointer capture");
-      element.releasePointerCapture(1);
-    }
+    if (!host.hasPointerCapture(1)) throw new Error("Expected active pointer capture");
+    host.releasePointerCapture(1);
   });
   await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 16, interruptedCorner.y + interruptedCorner.height / 2 - 16);
   await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "detached" });
