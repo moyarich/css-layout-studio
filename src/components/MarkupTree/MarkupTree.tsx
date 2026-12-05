@@ -8,11 +8,13 @@ function ElementRow({
   node,
   depth,
   selectedId,
+  additionalIds,
   onSelect,
 }: {
   node: Element;
   depth: number;
   selectedId: EditorNodeId | null;
+  additionalIds?: ReadonlySet<EditorNodeId>;
   onSelect: (id: EditorNodeId) => void;
 }) {
   const id = getEditorId(node);
@@ -23,7 +25,8 @@ function ElementRow({
   return (
     <div>
       <button
-        className={`markup-tree__row ${id === selectedId ? "is-selected" : ""}`}
+        className={`markup-tree__row ${id === selectedId ? "is-selected" : id && additionalIds?.has(id) ? "is-additional" : ""}`}
+        aria-pressed={!!id && (id === selectedId || !!additionalIds?.has(id))}
         style={{ paddingLeft: 10 + depth * 14 }}
         onClick={() => id && onSelect(id)}
       >
@@ -41,6 +44,7 @@ function ElementRow({
           node={child}
           depth={depth + 1}
           selectedId={selectedId}
+          additionalIds={additionalIds}
           onSelect={onSelect}
         />
       ))}
@@ -51,10 +55,12 @@ function ElementRow({
 export function MarkupTree({
   root,
   selectedId,
+  additionalIds,
   onSelect,
 }: {
   root: Root;
   selectedId: EditorNodeId | null;
+  additionalIds?: ReadonlySet<EditorNodeId>;
   onSelect: (id: EditorNodeId) => void;
 }) {
   const elements = root.children.filter(
@@ -68,6 +74,7 @@ export function MarkupTree({
           node={element}
           depth={0}
           selectedId={selectedId}
+          additionalIds={additionalIds}
           onSelect={onSelect}
         />
       ))}
