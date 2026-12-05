@@ -480,11 +480,13 @@ try {
   const supportingRow = page.locator(".markup-tree__row").filter({
     has: page.locator(".markup-tree__tag-name").filter({ hasText: /\.supporting-content$/ }),
   });
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await articleRow.click();
   await supportingRow.click({ modifiers: ["ControlOrMeta"] });
-  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
   assert.equal(await articleRow.getAttribute("aria-pressed"), "true");
   assert.equal(await supportingRow.getAttribute("aria-pressed"), "true");
+  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
   assert.ok(await article.getAttribute("data-editor-id"));
   assert.ok(await supporting.getAttribute("data-editor-id"));
   const unaffectedStyle = await aside.getAttribute("style");
