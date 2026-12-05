@@ -517,7 +517,7 @@ export function Preview({
         const gapX = resolveGap(style.columnGap, style.writingMode === "horizontal-tb" ? contentWidth : contentHeight);
         const gapY = resolveGap(style.rowGap, style.writingMode === "horizontal-tb" ? contentHeight : contentWidth);
         const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
-        if (columns.length && rows.length && columns.length * rows.length <= 400 &&
+        if (columns.length && rows.length &&
             ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode) &&
             supported(style.justifyContent) && supported(style.alignContent)) {
           const rtl = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
@@ -539,10 +539,35 @@ export function Preview({
               height: (vertical ? is : bs) + "px",
             };
           };
-          let y = block.offset;
-          rows.forEach((height, row) => {
-            let x = inline.offset;
-            columns.forEach((width, column) => {
+          // Cull offscreen tracks before creating the Cartesian product.
+          const scrollport = host.closest(".canvas-area__scroll")?.getBoundingClientRect();
+          const visible = {
+            left: Math.max(0, scrollport?.left ?? 0),
+            top: Math.max(0, scrollport?.top ?? 0),
+            right: Math.min(window.innerWidth, scrollport?.right ?? window.innerWidth),
+            bottom: Math.min(window.innerHeight, scrollport?.bottom ?? window.innerHeight),
+          };
+          const positions = (sizes: number[], offset: number, gap: number) => {
+            let start = offset;
+            return sizes.map((size, index) => {
+              const result = { start, size, index };
+              start += size + gap;
+              return result;
+            });
+          };
+          const large = columns.length * rows.length > 400;
+          const intersects = (bounds: ReturnType<typeof physical>) => {
+            const left = rect.left + parseFloat(bounds.left);
+            const top = rect.top + parseFloat(bounds.top);
+            return left + parseFloat(bounds.width) >= visible.left &&
+              left <= visible.right && top + parseFloat(bounds.height) >= visible.top && top <= visible.bottom;
+          };
+          const visibleInline = positions(columns, inline.offset, inline.gap).filter(track =>
+            !large || intersects(physical(track.start, 0, track.size, blockSize)));
+          const visibleBlock = positions(rows, block.offset, block.gap).filter(track =>
+            !large || intersects(physical(0, track.start, inlineSize, track.size)));
+          visibleBlock.forEach(({ size: height, start: y, index: row }) => {
+            visibleInline.forEach(({ size: width, start: x, index: column }) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
               cell.dataset.row = String(row + 1);
@@ -577,9 +602,7 @@ export function Preview({
                 Object.assign(gap.style, physical(x, y + height + (block.gap - hitSize) / 2, width, hitSize));
                 outline.append(gap);
               }
-              x += width + inline.gap;
             });
-            y += height + block.gap;
           });
         }
       }
@@ -615,9 +638,15 @@ export function Preview({
         const lines: DOMRect[][] = [];
         let previous: DOMRect | null = null;
         for (const { outer } of items) {
-          const restart = previous && (mainReverse
-            ? mainEnd(outer) > mainStart(previous) + 1
-            : mainStart(outer) < mainEnd(previous) - 1);
+          // Negative margins can overlap items without creating a new line.
+          const crossOverlap = previous && crossStart(outer) < crossEnd(previous) - 1 &&
+            crossEnd(outer) > crossStart(previous) + 1;
+          const backwards = previous && (mainReverse
+            ? mainEnd(outer) > mainEnd(previous) + 1
+            : mainStart(outer) < mainStart(previous) - 1);
+          const mainOverlap = previous && mainStart(outer) < mainEnd(previous) - 1 &&
+            mainEnd(outer) > mainStart(previous) + 1;
+          const restart = previous && (backwards || (mainOverlap && !crossOverlap));
           if (!lines.length || (style.flexWrap !== "nowrap" && restart)) lines.push([]);
           lines[lines.length - 1].push(outer);
           previous = outer;
