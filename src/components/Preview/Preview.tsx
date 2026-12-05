@@ -852,6 +852,25 @@ export function Preview({
       // Only handle shortcuts on the canvas itself, not authored inputs.
       if (event.composedPath()[0] !== host) return;
       if (event.key !== "Escape") {
+        if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            !spacingDrag && !drag && !marquee &&
+            ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          const elements = Array.from(shadow.querySelectorAll<HTMLElement>("#preview-root [data-editor-id]"))
+            .filter(element => {
+              const bounds = element.getBoundingClientRect();
+              return bounds.width > 0 && bounds.height > 0 && getComputedStyle(element).visibility === "visible";
+            });
+          const index = selected ? elements.indexOf(selected) : -1;
+          const target = event.key === "Home" ? elements[0] :
+            event.key === "End" ? elements.at(-1) :
+            event.key === "ArrowLeft" ? selected?.parentElement?.closest<HTMLElement>("[data-editor-id]") :
+            event.key === "ArrowRight" ? selected ? elements.find(element => element !== selected && selected.contains(element)) : elements[0] :
+            event.key === "ArrowUp" ? elements[index - 1] : elements[index + 1];
+          event.preventDefault();
+          const id = target?.getAttribute("data-editor-id") as EditorNodeId | null | undefined;
+          if (target && id && elements.includes(target)) onSelect(id);
+          return;
+        }
         if (!selected || !onEditProperties || spacingDrag || drag || marquee ||
             event.ctrlKey || event.metaKey || !event.altKey) return;
         const property = ["ArrowLeft", "ArrowRight"].includes(event.key) ? "width" :
@@ -910,5 +929,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
