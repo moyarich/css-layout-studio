@@ -229,6 +229,18 @@ try {
     return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
   }, widthBeforeKeyboard);
 
+  // Keyboard selection follows the authored hierarchy and returns to the grid.
+  await canvasHost.focus();
+  await page.keyboard.press("ArrowRight");
+  await gridContainer.locator(".article.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("ArrowLeft");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("End");
+  await gridContainer.locator(".related.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("Home");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+
+
 
 
   await page
