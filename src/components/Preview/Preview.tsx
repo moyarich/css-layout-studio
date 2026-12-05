@@ -407,7 +407,7 @@ export function Preview({
       }
     };
     let frame = 0;
-    let gridNavigation: { rows: number; columns: number; vertical: boolean; reverseInline: boolean; reverseBlock: boolean; reveal: (row: number, column: number) => void } | null = null;
+    let gridNavigation: { rows: number; columns: number; vertical: boolean; reverseInline: boolean; reverseBlock: boolean; reveal: (row: number, column: number) => void; hit: (x: number, y: number) => string | null } | null = null;
     const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
     if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
     let keyboardHandle = keyboardHandleRef.current.property;
@@ -599,6 +599,25 @@ export function Preview({
           const blockTracks = positions(rows, block.offset, block.gap);
           gridNavigation = {
             rows: rows.length, columns: columns.length, vertical, reverseInline: rtl, reverseBlock,
+            hit(x, y) {
+              const current = selected.getBoundingClientRect();
+              const i = (vertical ? y - current.top - startY : x - current.left - startX);
+              const b = (vertical ? x - current.left - startX : y - current.top - startY);
+              const locate = (tracks: typeof inlineTracks, coordinate: number) => {
+                let lo = 0, hi = tracks.length - 1;
+                while (lo <= hi) {
+                  const mid = (lo + hi) >>> 1;
+                  const track = tracks[mid];
+                  if (coordinate < track.start) hi = mid - 1;
+                  else if (coordinate >= track.start + track.size) lo = mid + 1;
+                  else return mid + 1;
+                }
+                return 0;
+              };
+              const column = locate(inlineTracks, rtl ? inlineSize - i : i);
+              const row = locate(blockTracks, reverseBlock ? blockSize - b : b);
+              return row && column ? row + ":" + column : null;
+            },
             reveal(row, column) {
               const i = inlineTracks[column - 1], b = blockTracks[row - 1];
               if (!i || !b) return;
@@ -621,7 +640,50 @@ export function Preview({
             !large || intersects(physical(track.start, 0, track.size, blockSize)));
           const visibleBlock = blockTracks.filter(track =>
             !large || intersects(physical(0, track.start, inlineSize, track.size)));
-          visibleBlock.forEach(({ size: height, start: y, index: row }) => {
+          // Dense grids use axis strips rather than a Cartesian product of
+          // cell nodes. Hit testing and keyboard navigation still use all tracks.
+          if (visibleInline.length * visibleBlock.length > 1600) {
+            const stride = Math.max(1, Math.ceil((visibleInline.length + visibleBlock.length) / 800));
+            const strip = (bounds: ReturnType<typeof physical>, property: string, gap: number) => {
+              const node = document.createElement("div");
+              node.className = "studio-flex-gap";
+              node.dataset.property = property;
+              if (!gap) node.classList.add("is-zero");
+              Object.assign(node.style, bounds);
+              outline.append(node);
+            };
+            visibleInline.forEach((track, index) => {
+              if (index % stride || track.index === columns.length - 1) return;
+              if (gapX || onEditProperties) {
+                const size = gapX || 6;
+                strip(physical(track.start + track.size + (inline.gap - size) / 2, block.offset, size, Math.max(0, blockSize - block.offset)), "column-gap", gapX);
+              }
+            });
+            visibleBlock.forEach((track, index) => {
+              if (index % stride || track.index === rows.length - 1) return;
+              if (gapY || onEditProperties) {
+                const size = gapY || 6;
+                strip(physical(inline.offset, track.start + track.size + (block.gap - size) / 2, Math.max(0, inlineSize - inline.offset), size), "row-gap", gapY);
+              }
+            });
+            const anchor = selection.activeCell?.split(":").map(Number);
+            const end = selection.rangeEnd?.split(":").map(Number) ?? anchor;
+            if (anchor && end) {
+              const firstRow = blockTracks[Math.min(anchor[0], end[0]) - 1];
+              const lastRow = blockTracks[Math.max(anchor[0], end[0]) - 1];
+              const firstCol = inlineTracks[Math.min(anchor[1], end[1]) - 1];
+              const lastCol = inlineTracks[Math.max(anchor[1], end[1]) - 1];
+              if (firstRow && lastRow && firstCol && lastCol) {
+                const range = document.createElement("div");
+                range.className = "studio-grid-cell is-active studio-grid-range";
+                range.dataset.row = String(anchor[0]);
+                range.dataset.column = String(anchor[1]);
+                range.textContent = "Rows " + (firstRow.index + 1) + "–" + (lastRow.index + 1) + " · Columns " + (firstCol.index + 1) + "–" + (lastCol.index + 1);
+                Object.assign(range.style, physical(firstCol.start, firstRow.start, lastCol.start + lastCol.size - firstCol.start, lastRow.start + lastRow.size - firstRow.start));
+                outline.append(range);
+              }
+            }
+          } else visibleBlock.forEach(({ size: height, start: y, index: row }) => {
             visibleInline.forEach(({ size: width, start: x, index: column }) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
@@ -825,12 +887,7 @@ export function Preview({
     window.addEventListener("resize", schedule);
     schedule();
 
-    const cellAt = (event: MouseEvent) =>
-      Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
-        const bounds = node.getBoundingClientRect();
-        return event.clientX >= bounds.left && event.clientX < bounds.right &&
-          event.clientY >= bounds.top && event.clientY < bounds.bottom;
-      });
+    const cellAt = (event: MouseEvent) => gridNavigation?.hit(event.clientX, event.clientY) ?? null;
     let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
     let suppressClick = false;
     const down = (event: PointerEvent) => {
@@ -888,7 +945,7 @@ export function Preview({
       const cell = cellAt(event);
       if (!cell) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
-        anchor: cell.dataset.row + ":" + cell.dataset.column,
+        anchor: cell,
         previous: selection.activeCell, previousEnd: selection.rangeEnd };
       event.preventDefault();
       host.setPointerCapture(event.pointerId);
@@ -920,7 +977,7 @@ export function Preview({
       selection.activeCell = drag.anchor;
       selection.rangeEnd = drag.anchor;
       const cell = cellAt(event);
-      if (cell) selection.rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      if (cell) selection.rangeEnd = cell;
       schedule();
     };
     const finish = (event: PointerEvent) => {
@@ -982,15 +1039,11 @@ export function Preview({
         return;
       }
       if (event instanceof MouseEvent && event.shiftKey && selected) {
-        const cell = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
-          const bounds = node.getBoundingClientRect();
-          return event.clientX >= bounds.left && event.clientX < bounds.right &&
-            event.clientY >= bounds.top && event.clientY < bounds.bottom;
-        });
+        const cell = cellAt(event);
         if (cell) {
           event.preventDefault();
           event.stopPropagation();
-          const key = cell.dataset.row + ":" + cell.dataset.column;
+          const key = cell;
           if (event.ctrlKey || event.metaKey) {
             selection.activeCell ??= key;
             selection.rangeEnd = key;
