@@ -350,7 +350,8 @@ export function Preview({
     // Draw editor chrome outside the authored document, so it never affects layout.
     const overlay = document.createElement("div");
     overlay.className = "studio-selection-overlay";
-    overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("role", "group");
+    overlay.setAttribute("aria-label", "Visual layout guides");
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
     const selection = selectionRef.current;
@@ -385,14 +386,18 @@ export function Preview({
     const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
     if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
     let keyboardHandle = keyboardHandleRef.current.property;
+    let requestGuideFocus = !!keyboardHandle && document.activeElement === host;
     const draw = () => {
       if (!drag && !marquee) onSelectionChange?.();
+      const restoreGuideFocus = requestGuideFocus || !!(shadow.activeElement && overlay.contains(shadow.activeElement));
+      requestGuideFocus = false;
       overlay.replaceChildren();
       gridNavigation = null;
       const origin = host.getBoundingClientRect();
       if (spacingDrag) {
         const measurement = document.createElement("span");
         measurement.className = "studio-drag-measurement";
+        measurement.setAttribute("aria-hidden", "true");
         measurement.textContent = spacingDrag.properties.map(item => item.property + ": " + item.value + "px").join(" · ");
         Object.assign(measurement.style, { left: spacingDrag.x - origin.left + "px", top: spacingDrag.y - origin.top - 28 + "px" });
         overlay.append(measurement);
@@ -419,6 +424,7 @@ export function Preview({
       if (marquee) {
         const region = document.createElement("div");
         region.className = "studio-marquee";
+        region.setAttribute("aria-hidden", "true");
         Object.assign(region.style, {
           left: Math.min(marquee.x, marquee.endX) - origin.left + "px",
           top: Math.min(marquee.y, marquee.endY) - origin.top + "px",
@@ -735,15 +741,43 @@ export function Preview({
         }
         outline.append(marker);
       }
+      // The guides themselves receive roving focus; decorative duplicates stay
+      // out of the accessibility tree. No extra property controls are added.
+      const guides = Array.from(outline.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap"));
+      const unique = new Map<string, HTMLElement>();
+      for (const guide of guides) {
+        const property = handleKey(guide);
+        if (!onEditProperties || !property || unique.has(property)) {
+          guide.setAttribute("aria-hidden", "true");
+          continue;
+        }
+        unique.set(property, guide);
+        guide.tabIndex = -1;
+        guide.setAttribute("role", "slider");
+        guide.setAttribute("aria-label", property.replaceAll("-", " ") + " visual guide");
+        guide.setAttribute("aria-orientation", /left|right|column-gap/.test(property) ? "horizontal" : "vertical");
+        const raw = style?.getPropertyValue(property).trim() ?? "";
+        const value = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
+        if (Number.isFinite(value)) {
+          guide.setAttribute("aria-valuenow", String(value));
+          guide.setAttribute("aria-valuemin", String(property.startsWith("margin-") ? Math.min(-10000, value) : 0));
+          guide.setAttribute("aria-valuemax", String(Math.max(10000, value)));
+          guide.setAttribute("aria-valuetext", value + " pixels");
+        } else {
+          guide.setAttribute("role", "button");
+          guide.setAttribute("aria-disabled", "true");
+          guide.setAttribute("aria-label", property.replaceAll("-", " ") + " visual guide, unresolved value");
+        }
+      }
       if (keyboardHandle) {
-        const handle = Array.from(outline.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap")).find(node => handleKey(node) === keyboardHandle);
+        const handle = unique.get(keyboardHandle);
         if (handle) {
           handle.classList.add("is-keyboard-active");
-          host.setAttribute("aria-label", "Layout preview canvas, " + keyboardHandle + " handle");
+          if (restoreGuideFocus) handle.focus({ preventScroll: true });
         } else {
           keyboardHandle = null;
           keyboardHandleRef.current.property = null;
-          host.setAttribute("aria-label", "Layout preview canvas");
+          if (restoreGuideFocus) host.focus({ preventScroll: true });
         }
       }
     };
@@ -975,7 +1009,13 @@ export function Preview({
 
     const keyHandler = (event: KeyboardEvent) => {
       // Only handle shortcuts on the canvas itself, not authored inputs.
-      if (event.composedPath()[0] !== host) return;
+      const target = event.composedPath()[0];
+      if (target !== host && !(target instanceof HTMLElement && overlay.contains(target) && target.dataset.property)) return;
+      if (event.key === "Tab") {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        return;
+      }
       if (event.key !== "Escape") {
         if (!spacingDrag && !drag && !marquee && selected && onEditProperties &&
             !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -987,6 +1027,7 @@ export function Preview({
               const index = keyboardHandle ? handles.indexOf(keyboardHandle) : -1;
               keyboardHandle = handles[(index + (event.shiftKey && index >= 0 ? handles.length - 1 : 1)) % handles.length];
               keyboardHandleRef.current.property = keyboardHandle;
+              requestGuideFocus = true;
               event.preventDefault();
               schedule();
               return;
@@ -1067,6 +1108,7 @@ export function Preview({
         return;
       }
       if (keyboardHandle && !spacingDrag && !drag && !marquee) {
+        host.focus({ preventScroll: true });
         keyboardHandle = null;
         keyboardHandleRef.current.property = null;
         host.setAttribute("aria-label", "Layout preview canvas");
@@ -1117,6 +1159,7 @@ export function Preview({
       observer.disconnect();
       cancelAnimationFrame(frame);
       redrawRef.current = null;
+      if (shadow.activeElement && overlay.contains(shadow.activeElement)) host.focus({ preventScroll: true });
       overlay.remove();
     };
   }, [canvasSelection, onSelectionChange, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
