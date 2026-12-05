@@ -546,6 +546,42 @@ try {
     /37px/,
   );
 
+  // Competing selectors must not redirect a visual edit to a weaker rule.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("div.container { width: 280px; } .container { width: 200px; height: 300px; display: grid; grid-template-columns: 1fr 1fr; } .article { border-top-right-radius: 8px; } .supporting-content { border-top-right-radius: 16px; }");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && parseFloat(getComputedStyle(grid).width) === 280;
+  });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && parseFloat(getComputedStyle(grid).width) === 290;
+  });
+  const cascadeCss = await canvasHost.locator("#preview-styles").textContent() ?? "";
+  assert.match(cascadeCss, /div\.container\s*\{[^}]*width\s*:\s*290px/);
+  assert.match(cascadeCss, /\.container\s*\{[^}]*width\s*:\s*200px/);
+  await article.click();
+  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 2, y: 2 } });
+  await page.getByText(/Mixed values:.*border-top-right-radius/).waitFor();
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  const outlineArticle = page.locator(".markup-tree__row").filter({ hasText: "article.article" });
+  const outlineSupporting = page.locator(".markup-tree__row").filter({ hasText: "div.supporting-content" });
+  await outlineArticle.waitFor();
+  assert.equal(await outlineArticle.getAttribute("aria-pressed"), "true");
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "true");
+  await outlineSupporting.click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "false");
+  await outlineSupporting.click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "true");
+  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+
   // Exercise a dense grid without creating thousands of individual cell nodes.
   await page.locator(".editor-frame .monaco-editor").click();
   await page.keyboard.press("ControlOrMeta+a");
