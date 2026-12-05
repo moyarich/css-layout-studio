@@ -849,7 +849,23 @@ export function Preview({
     };
 
     const keyHandler = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Only handle shortcuts on the canvas itself, not authored inputs.
+      if (event.composedPath()[0] !== host) return;
+      if (event.key !== "Escape") {
+        if (!selected || !onEditProperties || spacingDrag || drag || marquee ||
+            event.ctrlKey || event.metaKey || !event.altKey) return;
+        const property = ["ArrowLeft", "ArrowRight"].includes(event.key) ? "width" :
+          ["ArrowUp", "ArrowDown"].includes(event.key) ? "height" : null;
+        if (!property) return;
+        const style = getComputedStyleForElement(selected);
+        const initial = parseFloat(style?.getPropertyValue(property) ?? "");
+        if (!Number.isFinite(initial)) return;
+        const step = event.shiftKey ? 10 : 1;
+        const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
+        event.preventDefault();
+        onEditProperties({ [property]: Math.max(0, initial + delta) + "px" });
+        return;
+      }
       if (spacingDrag) {
         const edit = spacingDrag;
         spacingDrag = null;
@@ -894,5 +910,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
