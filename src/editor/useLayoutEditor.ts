@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Rule } from "css-tree";
 import {
   appendRuleWithDeclaration,
@@ -86,6 +86,11 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   // Keep the authored/formatted editor buffer separate from the executable
   // AST. Regenerating this string from css-tree on every render minifies it and
   // can overwrite Monaco while the user is typing.
+  // Shared selection survives preview remounts; IDs never retain detached DOM nodes.
+  const canvasSelection = useRef<{ primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
+  const clearCanvasSelection = () => {
+    canvasSelection.current = { primary: null, additional: new Set(), activeCell: null, rangeEnd: null };
+  };
   const [cssSource, setCssSource] = useState(initialPreset.css.trim());
   const [selectedElement, setSelectedElement] = useState<HTMLElement | null>(
     null,
@@ -144,6 +149,9 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   }, []);
 
   const selectNode = useCallback((id: EditorNodeId) => {
+    if (canvasSelection.current.primary !== id) {
+      canvasSelection.current = { primary: id, additional: new Set(), activeCell: null, rangeEnd: null };
+    }
     setDocument((current) => ({ ...current, selectedNodeId: id }));
   }, []);
 
@@ -188,6 +196,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   );
 
   const loadPreset = (preset: PresetSource) => {
+    clearCanvasSelection();
     setDocument(createEditorDocument(preset));
     setCssSource(preset.css.trim());
     setSourceError(null);
@@ -199,6 +208,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   const applyHtmlSource = (source: string) => {
     try {
       const htmlAst = parseHtmlSource(source);
+      clearCanvasSelection();
       setDocument((current) => ({
         ...current,
         htmlAst,
@@ -234,6 +244,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
 
   return {
     document,
+    canvasSelection,
     htmlSource,
     cssSource,
     previewHtml,
