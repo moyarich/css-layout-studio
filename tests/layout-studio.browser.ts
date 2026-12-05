@@ -494,6 +494,22 @@ try {
   });
   assert.equal(await aside.getAttribute("style"), unaffectedStyle);
   assert.equal(await canvasHost.locator("#preview-styles").textContent(), unchangedStylesheet);
+  // Read back the common inline value before removing the batch overrides.
+  await page.waitForFunction(() => {
+    const input = Array.from(document.querySelectorAll<HTMLInputElement>(".studio-inspector input")).find(el => el.value === "19px");
+    return !!input;
+  });
+  await batchInput.fill("");
+  await batchInput.blur();
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return [".article", ".supporting-content"].every(selector => {
+      const element = root?.querySelector<HTMLElement>(selector);
+      return !!element && !element.style.borderTopRightRadius;
+    });
+  });
+  assert.equal(await aside.getAttribute("style"), unaffectedStyle);
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), unchangedStylesheet);
   await canvasHost.focus();
   await page.keyboard.press("Home");
 
