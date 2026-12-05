@@ -22,7 +22,7 @@ type Props = {
   theme: EditorTheme;
 
   onSelect: (id: EditorNodeId) => void;
-  onEditProperty?: (property: string, value: string) => void;
+  onEditProperties?: (declarations: Record<string, string>) => void;
 
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
@@ -267,11 +267,12 @@ export function Preview({
   selectedId,
   theme,
   onSelect,
-  onEditProperty,
+  onEditProperties,
   onSelectedElement,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
+  const selectionRef = useRef<{ primary: EditorNodeId | null; additional: Set<HTMLElement>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -306,6 +307,9 @@ export function Preview({
     styleElement.textContent = `${previewCss}\n${css}`;
     previewRoot.dataset.theme = theme;
     if (renderedHtmlRef.current !== html) {
+      selectionRef.current.additional.clear();
+      selectionRef.current.activeCell = null;
+      selectionRef.current.rangeEnd = null;
       previewRoot.innerHTML = html;
       renderedHtmlRef.current = html;
     }
@@ -340,11 +344,23 @@ export function Preview({
     overlay.setAttribute("aria-hidden", "true");
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
-    let activeCell: string | null = null;
-    let rangeEnd: string | null = null;
-    const additional = new Set<HTMLElement>();
+    const selection = selectionRef.current;
+    if (selection.primary !== selectedId) {
+      selection.primary = selectedId;
+      selection.additional.clear();
+      selection.activeCell = null;
+      selection.rangeEnd = null;
+    }
+    const additional = selection.additional;
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
-    let spacingDrag: { id: number; property: string; initial: number; x: number; y: number; value: number; original: string; priority: string } | null = null;
+    type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
+    let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
+    const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
+      for (const item of edit.properties) {
+        if (item.original) selected?.style.setProperty(item.property, item.original, item.priority);
+        else selected?.style.removeProperty(item.property);
+      }
+    };
     let frame = 0;
     const draw = () => {
       overlay.replaceChildren();
@@ -352,7 +368,7 @@ export function Preview({
       if (spacingDrag) {
         const measurement = document.createElement("span");
         measurement.className = "studio-drag-measurement";
-        measurement.textContent = spacingDrag.property + ": " + spacingDrag.value + "px";
+        measurement.textContent = spacingDrag.properties.map(item => item.property + ": " + item.value + "px").join(" · ");
         Object.assign(measurement.style, { left: spacingDrag.x - origin.left + "px", top: spacingDrag.y - origin.top - 28 + "px" });
         overlay.append(measurement);
       }
@@ -421,6 +437,27 @@ export function Preview({
         band("margin", "bottom", -ml, h, w + ml + mr, mb);
         band("margin", "left", -ml, 0, ml, h);
         band("margin", "right", w, 0, mr, h);
+        // Zero spacing has no visible band. Provide distinct small drag targets
+        // at the inner and outer edge midpoints, without changing layout.
+        if (onEditProperties) {
+          const zeroHandle = (property: string, x: number, y: number) => {
+            if (!/^(0(?:px)?|normal)$/.test(style.getPropertyValue(property).trim())) return;
+            const handle = document.createElement("div");
+            handle.className = "studio-zero-spacing";
+            handle.dataset.property = property;
+            handle.dataset.axis = /left|right/.test(property) ? "x" : "y";
+            Object.assign(handle.style, { left: x + "px", top: y + "px" });
+            outline.append(handle);
+          };
+          zeroHandle("padding-top", w / 2, bt + 5);
+          zeroHandle("padding-bottom", w / 2, h - bb - 5);
+          zeroHandle("padding-left", bl + 5, h / 2);
+          zeroHandle("padding-right", w - br - 5, h / 2);
+          zeroHandle("margin-top", w / 2, -5);
+          zeroHandle("margin-bottom", w / 2, h + 5);
+          zeroHandle("margin-left", -5, h / 2);
+          zeroHandle("margin-right", w + 5, h / 2);
+        }
       }
       // Resolved grid tracks are expressed in pixels by the browser.
       if (style && (style.display === "grid" || style.display === "inline-grid")) {
@@ -433,80 +470,154 @@ export function Preview({
         const rows = tracks(style.gridTemplateRows);
         const gapX = parseFloat(style.columnGap) || 0;
         const gapY = parseFloat(style.rowGap) || 0;
-        const startX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
-        const startY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
-        // Avoid misleading guides for distributed or reversed track alignment.
-        const simple = (value: string) => ["normal", "start", "stretch"].includes(value);
+        const startX = selected.clientLeft + (parseFloat(style.paddingLeft) || 0);
+        const startY = selected.clientTop + (parseFloat(style.paddingTop) || 0);
+        // Resolve content alignment against the content box, not the border box.
+        const alignedTracks = (tracks: number[], gap: number, size: number, alignment: string) => {
+          const free = size - tracks.reduce((sum, track) => sum + track, 0) - gap * Math.max(0, tracks.length - 1);
+          const mode = alignment.replace(/^(safe|unsafe) /, "");
+          if (free < 0 && alignment.startsWith("safe ")) return { offset: 0, gap };
+          if (mode === "center") return { offset: free / 2, gap };
+          if (mode === "end" || mode === "flex-end" || mode === "right") return { offset: free, gap };
+          if (free > 0 && mode === "space-between" && tracks.length > 1)
+            return { offset: 0, gap: gap + free / (tracks.length - 1) };
+          if (free > 0 && mode === "space-around")
+            return { offset: free / tracks.length / 2, gap: gap + free / tracks.length };
+          if (free > 0 && mode === "space-evenly")
+            return { offset: free / (tracks.length + 1), gap: gap + free / (tracks.length + 1) };
+          if (free < 0 && (mode === "space-around" || mode === "space-evenly"))
+            return { offset: 0, gap };
+          return { offset: 0, gap };
+        };
+        const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+        const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
         if (columns.length && rows.length && columns.length * rows.length <= 400 &&
-            style.direction === "ltr" && style.writingMode === "horizontal-tb" &&
-            simple(style.justifyContent) && simple(style.alignContent)) {
-          let y = startY;
+            ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode) &&
+            supported(style.justifyContent) && supported(style.alignContent)) {
+          const rtl = style.direction === "rtl";
+          const vertical = style.writingMode !== "horizontal-tb";
+          const reverseBlock = style.writingMode === "vertical-rl";
+          const inlineSize = vertical ? contentHeight : contentWidth;
+          const blockSize = vertical ? contentWidth : contentHeight;
+          const justification = style.justifyContent.replace(/\b(left|right)$/, side =>
+            vertical ? "start" : (side === "left") === rtl ? "end" : "start");
+          const inline = alignedTracks(columns, gapX, inlineSize, justification);
+          const block = alignedTracks(rows, gapY, blockSize, style.alignContent);
+          const physical = (i: number, b: number, is: number, bs: number) => {
+            const inlineOffset = rtl ? inlineSize - i - is : i;
+            const blockOffset = reverseBlock ? blockSize - b - bs : b;
+            return {
+              left: (startX + (vertical ? blockOffset : inlineOffset)) + "px",
+              top: (startY + (vertical ? inlineOffset : blockOffset)) + "px",
+              width: (vertical ? bs : is) + "px",
+              height: (vertical ? is : bs) + "px",
+            };
+          };
+          let y = block.offset;
           rows.forEach((height, row) => {
-            let x = startX;
+            let x = inline.offset;
             columns.forEach((width, column) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
               cell.dataset.row = String(row + 1);
               cell.dataset.column = String(column + 1);
               const key = `${row + 1}:${column + 1}`;
-              const anchor = activeCell?.split(":").map(Number);
-              const end = rangeEnd?.split(":").map(Number) ?? anchor;
+              const anchor = selection.activeCell?.split(":").map(Number);
+              const end = selection.rangeEnd?.split(":").map(Number) ?? anchor;
               const inRange = anchor && end &&
                 row + 1 >= Math.min(anchor[0], end[0]) && row + 1 <= Math.max(anchor[0], end[0]) &&
                 column + 1 >= Math.min(anchor[1], end[1]) && column + 1 <= Math.max(anchor[1], end[1]);
-              if (activeCell === key || inRange) {
+              if (selection.activeCell === key || inRange) {
                 cell.classList.add("is-active");
                 cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
               }
-              Object.assign(cell.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
+              Object.assign(cell.style, physical(x, y, width, height));
               outline.append(cell);
-              if (column < columns.length - 1 && gapX > 0) {
+              if (column < columns.length - 1 && (gapX > 0 || onEditProperties)) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "column-gap";
-                Object.assign(gap.style, { left: x + width + "px", top: y + "px", width: gapX + "px", height: height + "px" });
+                if (!gapX) gap.classList.add("is-zero");
+                const hitSize = gapX || 6;
+                Object.assign(gap.style, physical(x + width + (inline.gap - hitSize) / 2, y, hitSize, height));
                 outline.append(gap);
               }
-              if (row < rows.length - 1 && gapY > 0) {
+              if (row < rows.length - 1 && (gapY > 0 || onEditProperties)) {
                 const gap = document.createElement("div");
                 gap.className = "studio-flex-gap";
                 gap.dataset.property = "row-gap";
-                Object.assign(gap.style, { left: x + "px", top: y + height + "px", width: width + "px", height: gapY + "px" });
+                if (!gapY) gap.classList.add("is-zero");
+                const hitSize = gapY || 6;
+                Object.assign(gap.style, physical(x, y + height + (block.gap - hitSize) / 2, width, hitSize));
                 outline.append(gap);
               }
-              x += width + gapX;
+              x += width + inline.gap;
             });
-            y += height + gapY;
+            y += height + block.gap;
           });
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          style.flexWrap === "nowrap" && style.writingMode === "horizontal-tb") {
-        const horizontal = style.flexDirection.startsWith("row");
+          ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode)) {
+        const row = style.flexDirection.startsWith("row");
+        const verticalWriting = style.writingMode !== "horizontal-tb";
+        const horizontal = row !== verticalWriting;
+        const mainStart = (r: DOMRect) => horizontal ? r.left : r.top;
+        const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
+        const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
+        const crossEnd = (r: DOMRect) => horizontal ? r.bottom : r.right;
         const items = getLayoutItems(selected)
           .map(item => item.getBoundingClientRect())
           .filter(item => item.width > 0 && item.height > 0)
-          .sort((a, b) => horizontal ? a.left - b.left : a.top - b.top);
-        for (let i = 1; i < items.length; i++) {
-          const previous = items[i - 1], next = items[i];
-          const distance = horizontal ? next.left - previous.right : next.top - previous.bottom;
-          if (distance <= 0) continue;
-          const crossStart = horizontal ? Math.max(previous.top, next.top) : Math.max(previous.left, next.left);
-          const crossEnd = horizontal ? Math.min(previous.bottom, next.bottom) : Math.min(previous.right, next.right);
-          if (crossEnd <= crossStart) continue;
+          .sort((a, b) => crossStart(a) - crossStart(b));
+        // Group overlapping cross-axis intervals into visual flex lines.
+        const lines: DOMRect[][] = [];
+        for (const item of items) {
+          const line = style.flexWrap === "nowrap" ? lines[0] :
+            lines.find(line => line.some(other =>
+              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other)));
+          if (line) line.push(item);
+          else lines.push([item]);
+        }
+        const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string, zero = false) => {
+          if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
           gap.className = "studio-flex-gap";
-          gap.dataset.property = horizontal ? "column-gap" : "row-gap";
+          gap.dataset.property = property;
+          if (zero) gap.classList.add("is-zero");
           Object.assign(gap.style, {
-            left: (horizontal ? previous.right - rect.left : crossStart - rect.left) + "px",
-            top: (horizontal ? crossStart - rect.top : previous.bottom - rect.top) + "px",
-            width: (horizontal ? distance : crossEnd - crossStart) + "px",
-            height: (horizontal ? crossEnd - crossStart : distance) + "px",
+            left: ((horizontal ? main : cross) - rect.left) + "px",
+            top: ((horizontal ? cross : main) - rect.top) + "px",
+            width: (horizontal ? mainSize : crossSize) + "px",
+            height: (horizontal ? crossSize : mainSize) + "px",
           });
-          const measure = document.createElement("span");
-          measure.textContent = Math.round(distance) + " px";
-          gap.append(measure);
           outline.append(gap);
+        };
+        const mainProperty = row ? "column-gap" : "row-gap";
+        const crossProperty = row ? "row-gap" : "column-gap";
+        const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
+        const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
+        for (const line of lines) {
+          line.sort((a, b) => mainStart(a) - mainStart(b));
+          for (let i = 1; i < line.length; i++) {
+            const previous = line[i - 1], next = line[i];
+            const distance = mainStart(next) - mainEnd(previous);
+            const zero = mainGap === 0 && distance >= 0 && !!onEditProperties;
+            const size = zero ? 6 : Math.min(mainGap, distance);
+            const start = Math.min(crossStart(previous), crossStart(next));
+            const end = Math.max(crossEnd(previous), crossEnd(next));
+            gapBand(mainEnd(previous) + (distance - size) / 2, start, size, end - start, mainProperty, zero);
+          }
+        }
+        for (let i = 1; i < lines.length; i++) {
+          const previous = Math.max(...lines[i - 1].map(crossEnd));
+          const next = Math.min(...lines[i].map(crossStart));
+          const zero = crossGap === 0 && next >= previous && !!onEditProperties;
+          const size = zero ? 6 : Math.min(crossGap, next - previous);
+          const start = Math.min(...lines[i - 1].map(mainStart), ...lines[i].map(mainStart));
+          const end = Math.max(...lines[i - 1].map(mainEnd), ...lines[i].map(mainEnd));
+          gapBand(start, previous + (next - previous - size) / 2, end - start, size, crossProperty, zero);
         }
       }
       const label = document.createElement("span");
@@ -516,8 +627,10 @@ export function Preview({
       for (const corner of ["tl", "tr", "bl", "br"]) {
         const marker = document.createElement("i");
         marker.className = "studio-selection-corner " + corner;
-        if (corner === "tr") marker.dataset.property = "width";
-        if (corner === "bl") marker.dataset.property = "height";
+        if (onEditProperties) {
+          marker.dataset.property = "width,height";
+          marker.dataset.corner = corner;
+        }
         outline.append(marker);
       }
     };
@@ -550,16 +663,34 @@ export function Preview({
     const down = (event: PointerEvent) => {
       suppressClick = false;
       if (event.button === 0) host.focus({ preventScroll: true });
-      if (event.button === 0 && !event.shiftKey && onEditProperty && selected) {
-        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
+      if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
+        const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-zero-spacing, .studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
           return event.clientX >= rect.left && event.clientX < rect.right && event.clientY >= rect.top && event.clientY < rect.bottom;
         });
         const property = band?.dataset.property;
         if (property) {
-          const value = getComputedStyleForElement(selected)?.getPropertyValue(property) ?? "";
-          const initial = parseFloat(value) || 0;
-          spacingDrag = { id: event.pointerId, property, initial, x: event.clientX, y: event.clientY, value: initial, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
+          const style = getComputedStyleForElement(selected);
+          if (!style) return;
+          const properties = property.split(",").map(property => {
+            const initial = parseFloat(style.getPropertyValue(property)) || 0;
+            const verticalWriting = style.writingMode !== "horizontal-tb";
+            const isGap = property === "column-gap" || property === "row-gap";
+            const inline = property === "column-gap";
+            const axis: "x" | "y" = isGap
+              ? (inline !== verticalWriting ? "x" : "y")
+              : /^(width|padding-left|padding-right|margin-left|margin-right)$/.test(property) ? "x" : "y";
+            let direction = property === "width" && band?.dataset.corner?.endsWith("l") ||
+              property === "height" && band?.dataset.corner?.startsWith("t") ? -1 : 1;
+            if (isGap) {
+              const flex = style.display === "flex" || style.display === "inline-flex";
+              const mainAxis = flex && (style.flexDirection.startsWith("row") === inline);
+              const reverse = inline ? style.direction === "rtl" : style.writingMode === "vertical-rl";
+              direction = reverse !== (flex && (mainAxis ? style.flexDirection.endsWith("reverse") : style.flexWrap === "wrap-reverse")) ? -1 : 1;
+            }
+            return { property, initial, value: initial, direction, axis, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
+          });
+          spacingDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, properties };
           event.preventDefault();
           host.setPointerCapture(event.pointerId);
           schedule();
@@ -578,21 +709,22 @@ export function Preview({
       if (!cell) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
         anchor: cell.dataset.row + ":" + cell.dataset.column,
-        previous: activeCell, previousEnd: rangeEnd };
+        previous: selection.activeCell, previousEnd: selection.rangeEnd };
       event.preventDefault();
       host.setPointerCapture(event.pointerId);
     };
     const move = (event: PointerEvent) => {
       if (spacingDrag?.id === event.pointerId) {
-        const side = spacingDrag.property.split("-")[1];
-        const delta = spacingDrag.property === "width" ? event.clientX - spacingDrag.x :
-          spacingDrag.property === "height" ? event.clientY - spacingDrag.y : spacingDrag.property === "column-gap" ? event.clientX - spacingDrag.x :
-          spacingDrag.property === "row-gap" ? event.clientY - spacingDrag.y : side === "left" ? spacingDrag.x - event.clientX :
-          side === "right" ? event.clientX - spacingDrag.x :
-          side === "top" ? spacingDrag.y - event.clientY : event.clientY - spacingDrag.y;
-        const direction = spacingDrag.property.startsWith("padding") ? -1 : 1;
-        spacingDrag.value = Math.max(0, Math.round(spacingDrag.initial + direction * delta));
-        selected?.style.setProperty(spacingDrag.property, spacingDrag.value + "px", "important");
+        for (const item of spacingDrag.properties) {
+          const side = item.property.split("-")[1];
+          const dx = event.clientX - spacingDrag.x;
+          const dy = event.clientY - spacingDrag.y;
+          const axisDelta = item.axis === "x" ? dx : dy;
+          const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
+          const direction = item.property.startsWith("padding") ? -1 : item.direction;
+          item.value = Math.max(0, Math.round(item.initial + direction * delta));
+          selected?.style.setProperty(item.property, item.value + "px", "important");
+        }
         schedule();
         return;
       }
@@ -605,22 +737,23 @@ export function Preview({
       if (!drag || drag.id !== event.pointerId) return;
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
       suppressClick = true;
-      activeCell = drag.anchor;
+      selection.activeCell = drag.anchor;
       const cell = cellAt(event);
-      if (cell) rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      if (cell) selection.rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
       schedule();
     };
     const finish = (event: PointerEvent) => {
       if (spacingDrag?.id === event.pointerId) {
         const edit = spacingDrag;
         spacingDrag = null;
-        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
-        else selected?.style.removeProperty(edit.property);
+        restoreDrag(edit);
         schedule();
         suppressClick = true;
         if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
-        if (event.type !== "pointercancel" && edit.value !== edit.initial)
-          onEditProperty?.(edit.property, edit.value + "px");
+        if (event.type !== "pointercancel") {
+          const changes = Object.fromEntries(edit.properties.filter(item => item.value !== item.initial).map(item => [item.property, item.value + "px"]));
+          if (Object.keys(changes).length) onEditProperties?.(changes);
+        }
         return;
       }
       if (marquee?.id === event.pointerId) {
@@ -644,11 +777,11 @@ export function Preview({
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (event.type === "pointercancel") {
-        activeCell = drag.previous;
-        rangeEnd = drag.previousEnd;
+        selection.activeCell = drag.previous;
+        selection.rangeEnd = drag.previousEnd;
       } else if (!suppressClick) {
-        activeCell = activeCell === drag.anchor && !rangeEnd ? null : drag.anchor;
-        rangeEnd = null;
+        selection.activeCell = selection.activeCell === drag.anchor && !selection.rangeEnd ? null : drag.anchor;
+        selection.rangeEnd = null;
       }
       suppressClick = true;
       drag = null;
@@ -677,11 +810,11 @@ export function Preview({
           event.stopPropagation();
           const key = cell.dataset.row + ":" + cell.dataset.column;
           if (event.ctrlKey || event.metaKey) {
-            activeCell ??= key;
-            rangeEnd = key;
+            selection.activeCell ??= key;
+            selection.rangeEnd = key;
           } else {
-            activeCell = activeCell === key && !rangeEnd ? null : key;
-            rangeEnd = null;
+            selection.activeCell = selection.activeCell === key && !selection.rangeEnd ? null : key;
+            selection.rangeEnd = null;
           }
           schedule();
           return;
@@ -693,12 +826,14 @@ export function Preview({
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (additional.has(target)) additional.delete(target);
+        if (target === selected || additional.has(target)) additional.delete(target);
         else additional.add(target);
         schedule();
         return;
       }
       additional.clear();
+      selection.activeCell = null;
+      selection.rangeEnd = null;
       schedule();
 
       const parent = target.parentElement?.closest<HTMLElement>("[data-editor-id]");
@@ -714,20 +849,54 @@ export function Preview({
     };
 
     const keyHandler = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Only handle shortcuts on the canvas itself, not authored inputs.
+      if (event.composedPath()[0] !== host) return;
+      if (event.key !== "Escape") {
+        if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            !spacingDrag && !drag && !marquee &&
+            ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          const elements = Array.from(shadow.querySelectorAll<HTMLElement>("#preview-root [data-editor-id]"))
+            .filter(element => {
+              const bounds = element.getBoundingClientRect();
+              return bounds.width > 0 && bounds.height > 0 && getComputedStyle(element).visibility === "visible";
+            });
+          const index = selected ? elements.indexOf(selected) : -1;
+          const target = event.key === "Home" ? elements[0] :
+            event.key === "End" ? elements.at(-1) :
+            event.key === "ArrowLeft" ? selected?.parentElement?.closest<HTMLElement>("[data-editor-id]") :
+            event.key === "ArrowRight" ? selected ? elements.find(element => element !== selected && selected.contains(element)) : elements[0] :
+            event.key === "ArrowUp" ? elements[index - 1] : elements[index + 1];
+          event.preventDefault();
+          const id = target?.getAttribute("data-editor-id") as EditorNodeId | null | undefined;
+          if (target && id && elements.includes(target)) onSelect(id);
+          return;
+        }
+        if (!selected || !onEditProperties || spacingDrag || drag || marquee ||
+            event.ctrlKey || event.metaKey || !event.altKey) return;
+        const property = ["ArrowLeft", "ArrowRight"].includes(event.key) ? "width" :
+          ["ArrowUp", "ArrowDown"].includes(event.key) ? "height" : null;
+        if (!property) return;
+        const style = getComputedStyleForElement(selected);
+        const initial = parseFloat(style?.getPropertyValue(property) ?? "");
+        if (!Number.isFinite(initial)) return;
+        const step = event.shiftKey ? 10 : 1;
+        const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
+        event.preventDefault();
+        onEditProperties({ [property]: Math.max(0, initial + delta) + "px" });
+        return;
+      }
       if (spacingDrag) {
         const edit = spacingDrag;
         spacingDrag = null;
-        if (edit.original) selected?.style.setProperty(edit.property, edit.original, edit.priority);
-        else selected?.style.removeProperty(edit.property);
+        restoreDrag(edit);
         if (host.hasPointerCapture(edit.id)) host.releasePointerCapture(edit.id);
       }
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
       if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
       drag = null;
       marquee = null;
-      activeCell = null;
-      rangeEnd = null;
+      selection.activeCell = null;
+      selection.rangeEnd = null;
       additional.clear();
       suppressClick = true;
       event.preventDefault();
@@ -745,8 +914,7 @@ export function Preview({
       host.removeEventListener("pointercancel", finish);
 
       if (spacingDrag) {
-        if (spacingDrag.original) selected?.style.setProperty(spacingDrag.property, spacingDrag.original, spacingDrag.priority);
-        else selected?.style.removeProperty(spacingDrag.property);
+        restoreDrag(spacingDrag);
         if (host.hasPointerCapture(spacingDrag.id)) host.releasePointerCapture(spacingDrag.id);
       }
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id);
@@ -759,7 +927,7 @@ export function Preview({
       cancelAnimationFrame(frame);
       overlay.remove();
     };
-  }, [html, css, selectedId, theme, onSelect, onEditProperty, onSelectedElement]);
+  }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }

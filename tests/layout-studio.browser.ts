@@ -145,7 +145,7 @@ try {
   await page.locator(".editor-frame .monaco-editor").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(
-    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
+    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; direction: rtl; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
   );
   await page.waitForFunction(() =>
     document
@@ -162,12 +162,12 @@ try {
   const canvasHost = page.locator(".preview-shadow-host");
   const gridContainer = canvasHost.locator(".container[data-editor-id]");
   // Select the grid itself rather than a child occupying its top-left cell.
-  await gridContainer.click({ position: { x: 4, y: 4 }, modifiers: ["Alt"] });
+  await gridContainer.locator(".article").click({ modifiers: ["Alt"] });
   await page.waitForFunction(() => {
     const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
     const grid = root?.querySelector(".container[data-editor-id]");
     const outline = root?.querySelector(".studio-selection-box.is-selected");
-    if (!grid || !outline) return false;
+    if (!grid || !outline || !grid.classList.contains("preview-selected")) return false;
     const a = grid.getBoundingClientRect();
     const b = outline.getBoundingClientRect();
     return Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
@@ -175,14 +175,73 @@ try {
   assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
+  // Logical column one must be physically to the right in an RTL grid.
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const first = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="1"]');
+    const second = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="2"]');
+    return !!first && !!second &&
+      first.getBoundingClientRect().left > second.getBoundingClientRect().left;
+  });
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
   await page.keyboard.up("Shift");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  // Secondary selections survive a theme update without replacing authored nodes.
+  await gridContainer.locator(".article").click({ modifiers: ["ControlOrMeta"] });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
+  await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
   await canvasHost.focus();
   await page.keyboard.press("Escape");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "detached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "detached" });
+
+  // Cancel a two-axis resize without modifying authored CSS.
+  const corner = canvasHost.locator(".studio-selection-box.is-selected .studio-selection-corner.br");
+  const cornerBox = (await corner.boundingBox())!;
+  const originalStyle = await gridContainer.evaluate(el => el.getAttribute("style"));
+  const originalCss = await canvasHost.locator("#preview-styles").textContent();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2 - 20, cornerBox.y + cornerBox.height / 2 - 20);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
+  // Keyboard resizing commits authored CSS using the same editor pipeline.
+  await canvasHost.focus();
+  const widthBeforeKeyboard = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
+  await page.keyboard.press("Alt+Shift+ArrowLeft");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard - 10);
+  await canvasHost.focus();
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard);
+
+  // Keyboard selection follows the authored hierarchy and returns to the grid.
+  await canvasHost.focus();
+  await page.keyboard.press("ArrowRight");
+  await gridContainer.locator(".article.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("ArrowLeft");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("End");
+  await gridContainer.locator(".related.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("Home");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+
+
+
 
   await page
     .getByRole("searchbox", { name: "Search inspector properties" })

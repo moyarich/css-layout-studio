@@ -92,13 +92,14 @@
 .studio-selection-box {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--layout-selection);
+  outline: 1px solid var(--layout-selection);
+  outline-offset: -1px;
   pointer-events: none;
 }
-.studio-selection-box.is-hovered { border-color: var(--layout-selection); }
-.studio-selection-box.is-parent { border-style: dashed; opacity: .65; }
-.studio-selection-box.is-child { border-style: dashed; opacity: .45; }
-.studio-selection-box.is-selected { border-width: 2px; }
+.studio-selection-box.is-hovered { outline-color: var(--layout-selection); }
+.studio-selection-box.is-parent { outline-style: dashed; opacity: .65; }
+.studio-selection-box.is-child { outline-style: dashed; opacity: .45; }
+.studio-selection-box.is-selected { outline-width: 2px; outline-offset: -2px; }
 .studio-selection-corner {
   position: absolute;
   width: 7px;
@@ -177,7 +178,8 @@
 }
 
 .studio-selection-box.is-additional {
-  border-width: 2px;
+  outline-width: 2px;
+  outline-offset: -2px;
   background: color-mix(in srgb, var(--layout-selection) 8%, transparent);
 }
 .studio-marquee {
@@ -200,3 +202,20 @@
 }
 
 :host(:focus-visible) { outline: 2px solid var(--layout-selection); outline-offset: 3px; }
+
+/* Zero spacing is represented by a small editor-only target, not a layout box. */
+.studio-zero-spacing {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--layout-selection);
+  border-radius: 50%;
+  background: var(--card);
+  pointer-events: none;
+}
+.studio-flex-gap.is-zero {
+  background: none;
+  outline: 1px dashed var(--layout-selection);
+  outline-offset: -1px;
+}
