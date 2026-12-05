@@ -12,7 +12,7 @@ type CanvasAreaProps = {
   selection: SelectedPreviewElement | null;
   theme: EditorTheme;
   onSelect: (id: EditorNodeId) => void;
-  onEditProperty?: (property: string, value: string) => void;
+  onEditProperties?: (declarations: Record<string, string>) => void;
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
 
@@ -25,7 +25,7 @@ export function CanvasArea({
   selection,
   theme,
   onSelect,
-  onEditProperty,
+  onEditProperties,
   onSelectedElement,
 }: CanvasAreaProps) {
   const layout = selection?.layout;
@@ -63,7 +63,7 @@ export function CanvasArea({
             selectedId={selectedId}
             theme={theme}
             onSelect={onSelect}
-            onEditProperty={onEditProperty}
+            onEditProperties={onEditProperties}
             onSelectedElement={onSelectedElement}
           />
         </div>
