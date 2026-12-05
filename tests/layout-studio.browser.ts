@@ -145,7 +145,7 @@ try {
   await page.locator(".editor-frame .monaco-editor").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(
-    ".container { width: 100%; height: 100%; display: grid; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
+    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
   );
   await page.waitForFunction(() =>
     document
@@ -161,8 +161,17 @@ try {
   // Canvas chrome must not become part of the authored preview.
   const canvasHost = page.locator(".preview-shadow-host");
   const gridContainer = canvasHost.locator(".container[data-editor-id]");
-  await gridContainer.click({ position: { x: 4, y: 4 } });
-  await canvasHost.locator(".studio-selection-box.is-selected").waitFor({ state: "attached" });
+  // Select the grid itself rather than a child occupying its top-left cell.
+  await gridContainer.click({ position: { x: 4, y: 4 }, modifiers: ["Alt"] });
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const grid = root?.querySelector(".container[data-editor-id]");
+    const outline = root?.querySelector(".studio-selection-box.is-selected");
+    if (!grid || !outline) return false;
+    const a = grid.getBoundingClientRect();
+    const b = outline.getBoundingClientRect();
+    return Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
+  });
   assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
