@@ -214,6 +214,22 @@ try {
   assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
   assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
 
+  // Keyboard resizing commits authored CSS using the same editor pipeline.
+  await canvasHost.focus();
+  const widthBeforeKeyboard = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
+  await page.keyboard.press("Alt+Shift+ArrowLeft");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard - 10);
+  await canvasHost.focus();
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard);
+
+
 
   await page
     .getByRole("searchbox", { name: "Search inspector properties" })
