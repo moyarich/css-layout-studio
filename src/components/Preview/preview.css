@@ -202,3 +202,20 @@
 }
 
 :host(:focus-visible) { outline: 2px solid var(--layout-selection); outline-offset: 3px; }
+
+/* Zero spacing is represented by a small editor-only target, not a layout box. */
+.studio-zero-spacing {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--layout-selection);
+  border-radius: 50%;
+  background: var(--card);
+  pointer-events: none;
+}
+.studio-flex-gap.is-zero {
+  background: none;
+  outline: 1px dashed var(--layout-selection);
+  outline-offset: -1px;
+}
