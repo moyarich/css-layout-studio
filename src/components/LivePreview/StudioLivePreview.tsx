@@ -2,7 +2,7 @@ import { useCallback, type ReactNode } from "react";
 import { Monitor, Tablet, Smartphone } from "lucide-react";
 import { LivePreview } from "./LivePreview";
 import { CanvasArea } from "../Preview/CanvasArea";
-import { getExpandedRuleDeclarations } from "../../editor/css";
+import { getExpandedRuleDeclarations, mergeExpandedDeclarations, getMatchingRules, parseCssSource } from "../../editor/css";
 import { preferredSelector } from "../../editor/html";
 import type { PageSource } from "../../studio/source-types";
 import { useStudio } from "../../studio/StudioContext";
@@ -49,18 +49,28 @@ export function StudioLivePreview({
     selectNode,
     refreshComputed,
     editDeclarations,
+    editSelectedElements,
     preferredRule,
     selectedElement,
   } = useStudio();
-  // Convert pixel-based visual deltas back to simple authored relative units.
-  // Only use the actual target rule; complex expressions remain explicit pixels.
+  // Preserve authored units and length expressions by applying the visual delta.
   const editProperties = useCallback((declarations: Record<string, string>) => {
-    const authored = preferredRule ? getExpandedRuleDeclarations(preferredRule) : {};
+    const matching = selectedElement ? getMatchingRules(document.cssAst, selectedElement).map(entry => entry.rule) : [];
+    const inlineText = selectedElement?.getAttribute("style");
+    const inlineRule = inlineText ? parseCssSource("x {" + inlineText + "}").children.first : null;
+    const inline = inlineRule?.type === "Rule" ? getExpandedRuleDeclarations(inlineRule) : {};
+    const authored = mergeExpandedDeclarations([...matching, ...(inlineRule?.type === "Rule" ? [inlineRule] : [])]);
     const style = selectedElement ? getComputedStyle(selectedElement) : null;
     const view = selectedElement?.ownerDocument.defaultView;
     const root = selectedElement?.ownerDocument.documentElement;
     const converted = Object.fromEntries(Object.entries(declarations).map(([property, value]) => {
-      const unit = authored[property]?.value.match(/^-?(?:\d*\.)?\d+(em|rem|vw|vh|vmin|vmax|%)$/i)?.[1].toLowerCase();
+      const originalValue = authored[property]?.value;
+      const resolved = style?.getPropertyValue(property).trim() ?? "";
+      if (originalValue && /^(?:calc|min|max|clamp|var|env)\(/i.test(originalValue) && /^-?(?:\d*\.)?\d+px$/.test(resolved) && /^-?(?:\d*\.)?\d+px$/.test(value)) {
+        const delta = Number((parseFloat(value) - parseFloat(resolved)).toFixed(6));
+        return [property, delta ? `calc(${originalValue} ${delta < 0 ? "-" : "+"} ${Math.abs(delta)}px)` : originalValue];
+      }
+      const unit = originalValue?.match(/^-?(?:\d*\.)?\d+(em|rem|vw|vh|vmin|vmax|%)$/i)?.[1].toLowerCase();
       if (!unit || !style || !view || !root || !/^-?(?:\d*\.)?\d+px$/.test(value)) return [property, value];
       let scale = unit === "em" ? parseFloat(style.fontSize) :
         unit === "rem" ? parseFloat(view.getComputedStyle(root).fontSize) :
@@ -76,8 +86,13 @@ export function StudioLivePreview({
       }
       return [property, Number.isFinite(scale) && scale > 0 ? Number((parseFloat(value) / scale).toFixed(6)) + unit : value];
     }));
-    editDeclarations(preferredRule, converted);
-  }, [editDeclarations, preferredRule, selectedElement]);
+    const stylesheet: Record<string, string> = {};
+    for (const [property, value] of Object.entries(converted)) {
+      if (inline[property] && authored[property]?.rule === inlineRule) editSelectedElements(property, value, true);
+      else stylesheet[property] = value;
+    }
+    if (Object.keys(stylesheet).length) editDeclarations(preferredRule, stylesheet);
+  }, [editDeclarations, editSelectedElements, preferredRule, selectedElement, document.cssAst, document.revision]);
   const viewport =
     viewports.find((viewport) => viewport.id === device) ??
     viewports.find((viewport) => viewport.id === defaultViewport) ??
