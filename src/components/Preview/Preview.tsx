@@ -365,15 +365,40 @@ export function Preview({
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
-    // Clamp only resolved pixel constraints. Intrinsic/percentage constraints remain
-    // under browser control; never interpret a percentage as pixels.
+    // Ask the browser to resolve percentage and intrinsic constraints in the
+    // actual layout context. Restore the authored inline declaration exactly.
     const resizeValue = (property: string, requested: number) => {
       const style = getComputedStyleForElement(selected);
-      if (!style || !["width", "height"].includes(property)) return Math.max(0, requested);
+      if (property.startsWith("margin-")) return requested;
+      if (!selected || !style || !["width", "height"].includes(property)) return Math.max(0, requested);
       const pixel = (value: string, fallback: number) => /^-?\d+(?:\.\d+)?px$/.test(value) ? parseFloat(value) : fallback;
       const min = pixel(style.getPropertyValue("min-" + property), 0);
       const max = pixel(style.getPropertyValue("max-" + property), Infinity);
       return Math.max(min, Math.min(max, requested));
+    };
+    const constrainedSize = (property: string, requested: number) => {
+      if (!selected || !["width", "height"].includes(property)) return requested;
+      const style = getComputedStyleForElement(selected);
+      if (!style) return requested;
+      // Flex shrink/stretch can make used dimensions differ from authored
+      // dimensions independently of constraints. Keep the requested value in
+      // those contexts rather than treating flex distribution as a constraint.
+      const parent = selected.parentElement;
+      const parentDisplay = parent ? getComputedStyle(parent).display : "";
+      if (parentDisplay.includes("flex")) return requested;
+      const min = style.getPropertyValue("min-" + property);
+      const max = style.getPropertyValue("max-" + property);
+      if (!/%|calc\(|min\(|max\(|clamp\(|content|stretch/.test(min + " " + max)) return requested;
+      const original = selected.style.getPropertyValue(property);
+      const priority = selected.style.getPropertyPriority(property);
+      try {
+        selected.style.setProperty(property, requested + "px", "important");
+        const used = getComputedStyle(selected).getPropertyValue(property);
+        return /^\d+(?:\.\d+)?px$/.test(used) ? parseFloat(used) : requested;
+      } finally {
+        if (original) selected.style.setProperty(property, original, priority);
+        else selected.style.removeProperty(property);
+      }
     };
     const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
       for (const item of edit.properties) {
@@ -877,7 +902,7 @@ export function Preview({
           const axisDelta = item.axis === "x" ? dx : dy;
           const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
           const direction = item.property.startsWith("padding") ? -1 : item.direction;
-          item.value = resizeValue(item.property, Math.round(item.initial + direction * delta));
+          item.value = constrainedSize(item.property, resizeValue(item.property, Math.round(item.initial + direction * delta)));
           selected?.style.setProperty(item.property, item.value + "px", "important");
         }
         schedule();
@@ -1103,7 +1128,7 @@ export function Preview({
         const step = event.shiftKey ? 10 : 1;
         const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
         event.preventDefault();
-        const next = resizeValue(property, initial + delta);
+        const next = constrainedSize(property, resizeValue(property, initial + delta));
         if (next !== initial) onEditProperties({ [property]: next + "px" });
         return;
       }
