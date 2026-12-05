@@ -855,6 +855,29 @@ export function Preview({
       // Only handle shortcuts on the canvas itself, not authored inputs.
       if (event.composedPath()[0] !== host) return;
       if (event.key !== "Escape") {
+        if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !spacingDrag && !drag && !marquee &&
+            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+          const cells = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell"));
+          if (cells.length) {
+            const keyOf = (cell: HTMLElement) => cell.dataset.row + ":" + cell.dataset.column;
+            const anchor = cells.find(cell => keyOf(cell) === selection.activeCell) ?? cells[0];
+            const current = cells.find(cell => keyOf(cell) === selection.rangeEnd) ?? anchor;
+            const bounds = current.getBoundingClientRect();
+            const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+            const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+            const center = (rect: DOMRect) => horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+            const cross = (rect: DOMRect) => horizontal ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
+            const next = cells.map(cell => ({ cell, rect: cell.getBoundingClientRect() }))
+              .filter(({ rect }) => Math.abs(cross(rect) - cross(bounds)) < 1 && sign * (center(rect) - center(bounds)) > 1)
+              .sort((a, b) => sign * (center(a.rect) - center(b.rect)))[0]?.cell;
+            selection.activeCell = keyOf(anchor);
+            selection.rangeEnd = keyOf(next ?? current);
+            event.preventDefault();
+            schedule();
+            return;
+          }
+        }
         if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
@@ -933,5 +956,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }
