@@ -39,6 +39,7 @@ export function StudioLivePreview({
     previewHtml,
     previewCss,
     document,
+    canvasSelection,
     selectedHastElement,
     previewSelection,
     theme,
@@ -80,6 +81,7 @@ export function StudioLivePreview({
       }
     >
       <CanvasArea
+        canvasSelection={canvasSelection}
         html={html?.edit ? previewHtml : (html?.code ?? "")}
         css={css?.edit ? previewCss : (css?.code ?? "")}
         selectedId={document.selectedNodeId}
