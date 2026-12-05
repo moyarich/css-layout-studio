@@ -8,7 +8,7 @@ export function DocumentOutline({
 }: {
   title?: string;
 }) {
-  const { document, selectNode, selectionSnapshot } = useStudio();
+  const { document, selectNode, toggleAdditionalNode, selectionSnapshot } = useStudio();
   return (
     <section className="outline-tree-panel">
       <div className="outline-heading">
@@ -20,6 +20,7 @@ export function DocumentOutline({
         selectedId={document.selectedNodeId}
         additionalIds={selectionSnapshot.additional}
         onSelect={selectNode}
+        onToggleAdditional={toggleAdditionalNode}
       />
     </section>
   );
