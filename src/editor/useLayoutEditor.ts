@@ -159,7 +159,11 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   }, []);
 
   const selectNode = useCallback((id: EditorNodeId) => {
-    canvasSelection.current = { primary: id, additional: new Set(), activeCell: null, rangeEnd: null };
+    const current = canvasSelection.current;
+    current.primary = id;
+    current.additional.clear();
+    current.activeCell = null;
+    current.rangeEnd = null;
     publishSelection();
     setDocument((current) => ({ ...current, selectedNodeId: id }));
   }, [publishSelection]);
