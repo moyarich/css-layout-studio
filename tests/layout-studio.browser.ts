@@ -546,6 +546,52 @@ try {
     /37px/,
   );
 
+  // Exercise a dense grid without creating thousands of individual cell nodes.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { display: grid; width: 300px; height: 300px; grid-template: repeat(60, 5px) / repeat(60, 5px); gap: 0; direction: ltr; }");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const grid = root?.querySelector(".container");
+    return !!grid && getComputedStyle(grid).gridTemplateColumns.split(" ").length === 60;
+  });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return !!root?.querySelector(".container.preview-selected") &&
+      (root.querySelectorAll(".studio-flex-gap").length ?? 0) > 50 &&
+      root.querySelectorAll(".studio-grid-cell").length === 0;
+  });
+  const denseBox = (await gridContainer.boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(denseBox.x + 12.5, denseBox.y + 12.5);
+  await page.keyboard.up("Shift");
+  const denseRange = canvasHost.locator(".studio-grid-range");
+  await denseRange.waitFor({ state: "attached" });
+  assert.equal(await denseRange.getAttribute("data-row"), "3");
+  assert.equal(await denseRange.getAttribute("data-column"), "3");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".studio-grid-range")?.textContent?.includes("Columns 3–4"));
+  assert.ok(await canvasHost.locator(".studio-flex-gap").count() <= 800);
+  await page.keyboard.press("Escape");
+
+  // Responsive expressions remain authored expressions after visual resize.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { display: grid; width: calc(80% - 20px); height: 300px; max-width: 90%; grid-template-columns: 1fr 1fr; }");
+  await page.waitForFunction(() => document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector("#preview-styles")?.textContent?.includes("calc(80% - 20px)"));
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  const responsiveWidth = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
+  await page.keyboard.press("Alt+Shift+ArrowLeft");
+  await page.waitForFunction(expected => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const grid = root?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, responsiveWidth - 10);
+  assert.match(await canvasHost.locator("#preview-styles").textContent() ?? "", /calc\(calc\(80%\s*-\s*20px\)\s*-\s*10px\)/);
+
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await page.getByRole("textbox", { name: "Search layouts" }).fill("Bento");
   await page
