@@ -86,12 +86,19 @@ export function StudioLivePreview({
       }
       return [property, Number.isFinite(scale) && scale > 0 ? Number((parseFloat(value) / scale).toFixed(6)) + unit : value];
     }));
-    const stylesheet: Record<string, string> = {};
+    const stylesheet = new Map<import("css-tree").Rule | null, Record<string, string>>();
     for (const [property, value] of Object.entries(converted)) {
-      if (inline[property] && authored[property]?.rule === inlineRule) editSelectedElements(property, value, true);
-      else stylesheet[property] = value;
+      const owner = authored[property]?.rule;
+      if (inline[property] && owner === inlineRule) {
+        editSelectedElements(property, value, true);
+      } else {
+        const target = owner ?? preferredRule;
+        const group = stylesheet.get(target) ?? {};
+        group[property] = value;
+        stylesheet.set(target, group);
+      }
     }
-    if (Object.keys(stylesheet).length) editDeclarations(preferredRule, stylesheet);
+    for (const [rule, values] of stylesheet) editDeclarations(rule, values);
   }, [editDeclarations, editSelectedElements, preferredRule, selectedElement, document.cssAst, document.revision]);
   const viewport =
     viewports.find((viewport) => viewport.id === device) ??
