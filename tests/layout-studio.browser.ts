@@ -214,6 +214,26 @@ try {
   assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
   assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
 
+  // Losing pointer capture must roll back the temporary inline resize.
+  const interruptedCorner = (await corner.boundingBox())!;
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2, interruptedCorner.y + interruptedCorner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 15, interruptedCorner.y + interruptedCorner.height / 2 - 15);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await canvasHost.evaluate(host => {
+    // Chromium uses pointer ID 1 for the primary mouse.
+    assertPointerCapture(host);
+    function assertPointerCapture(element: Element) {
+      if (!element.hasPointerCapture(1)) throw new Error("Expected active pointer capture");
+      element.releasePointerCapture(1);
+    }
+  });
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 16, interruptedCorner.y + interruptedCorner.height / 2 - 16);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "detached" });
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
   // Keyboard resizing commits authored CSS using the same editor pipeline.
   await canvasHost.focus();
   const widthBeforeKeyboard = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
