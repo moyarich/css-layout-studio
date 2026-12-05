@@ -147,31 +147,33 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     setDocument((current) => ({ ...current, selectedNodeId: id }));
   }, []);
 
-  const editDeclaration = useCallback(
-    (rule: Rule | null, property: string, value: string) => {
-      if (!value.trim()) return;
-
+  const editDeclarations = useCallback(
+    (rule: Rule | null, declarations: Record<string, string>) => {
       let targetRule = rule;
-      if (!targetRule) {
-        const hastElement = findElementByEditorId(
-          document.htmlAst,
-          document.selectedNodeId,
-        );
-        if (!hastElement) return;
-        targetRule = appendRuleWithDeclaration(
-          document.cssAst,
-          preferredSelector(hastElement),
-          property,
-          value,
-        );
-      } else {
-        setDeclaration(targetRule, property, value);
+      let changed = false;
+      for (const [property, value] of Object.entries(declarations)) {
+        if (!value.trim()) continue;
+        if (!targetRule) {
+          const element = findElementByEditorId(document.htmlAst, document.selectedNodeId);
+          if (!element) return;
+          targetRule = appendRuleWithDeclaration(document.cssAst, preferredSelector(element), property, value);
+        } else {
+          setDeclaration(targetRule, property, value);
+        }
+        changed = true;
       }
+      if (!changed) return;
       setSourceError(null);
       setCssSource(formatCss(document.cssAst));
       bump();
     },
     [bump, document.cssAst, document.htmlAst, document.selectedNodeId],
+  );
+
+  const editDeclaration = useCallback(
+    (rule: Rule | null, property: string, value: string) =>
+      editDeclarations(rule, { [property]: value }),
+    [editDeclarations],
   );
 
   const resetDeclaration = useCallback(
@@ -245,6 +247,7 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     refreshComputed,
     selectNode,
     editDeclaration,
+    editDeclarations,
     resetDeclaration,
     loadPreset,
     applyHtmlSource,
