@@ -272,6 +272,7 @@ export function Preview({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
+  const selectionRef = useRef<{ primary: EditorNodeId | null; additional: Set<HTMLElement>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -306,6 +307,9 @@ export function Preview({
     styleElement.textContent = `${previewCss}\n${css}`;
     previewRoot.dataset.theme = theme;
     if (renderedHtmlRef.current !== html) {
+      selectionRef.current.additional.clear();
+      selectionRef.current.activeCell = null;
+      selectionRef.current.rangeEnd = null;
       previewRoot.innerHTML = html;
       renderedHtmlRef.current = html;
     }
@@ -340,9 +344,14 @@ export function Preview({
     overlay.setAttribute("aria-hidden", "true");
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
-    let activeCell: string | null = null;
-    let rangeEnd: string | null = null;
-    const additional = new Set<HTMLElement>();
+    const selection = selectionRef.current;
+    if (selection.primary !== selectedId) {
+      selection.primary = selectedId;
+      selection.additional.clear();
+      selection.activeCell = null;
+      selection.rangeEnd = null;
+    }
+    const additional = selection.additional;
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
@@ -476,12 +485,12 @@ export function Preview({
               cell.dataset.row = String(row + 1);
               cell.dataset.column = String(column + 1);
               const key = `${row + 1}:${column + 1}`;
-              const anchor = activeCell?.split(":").map(Number);
-              const end = rangeEnd?.split(":").map(Number) ?? anchor;
+              const anchor = selection.activeCell?.split(":").map(Number);
+              const end = selection.rangeEnd?.split(":").map(Number) ?? anchor;
               const inRange = anchor && end &&
                 row + 1 >= Math.min(anchor[0], end[0]) && row + 1 <= Math.max(anchor[0], end[0]) &&
                 column + 1 >= Math.min(anchor[1], end[1]) && column + 1 <= Math.max(anchor[1], end[1]);
-              if (activeCell === key || inRange) {
+              if (selection.activeCell === key || inRange) {
                 cell.classList.add("is-active");
                 cell.textContent = `Row ${row + 1} · Column ${column + 1}`;
               }
@@ -641,7 +650,7 @@ export function Preview({
       if (!cell) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
         anchor: cell.dataset.row + ":" + cell.dataset.column,
-        previous: activeCell, previousEnd: rangeEnd };
+        previous: selection.activeCell, previousEnd: selection.rangeEnd };
       event.preventDefault();
       host.setPointerCapture(event.pointerId);
     };
@@ -670,9 +679,9 @@ export function Preview({
       if (!drag || drag.id !== event.pointerId) return;
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
       suppressClick = true;
-      activeCell = drag.anchor;
+      selection.activeCell = drag.anchor;
       const cell = cellAt(event);
-      if (cell) rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      if (cell) selection.rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
       schedule();
     };
     const finish = (event: PointerEvent) => {
@@ -710,11 +719,11 @@ export function Preview({
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (event.type === "pointercancel") {
-        activeCell = drag.previous;
-        rangeEnd = drag.previousEnd;
+        selection.activeCell = drag.previous;
+        selection.rangeEnd = drag.previousEnd;
       } else if (!suppressClick) {
-        activeCell = activeCell === drag.anchor && !rangeEnd ? null : drag.anchor;
-        rangeEnd = null;
+        selection.activeCell = selection.activeCell === drag.anchor && !selection.rangeEnd ? null : drag.anchor;
+        selection.rangeEnd = null;
       }
       suppressClick = true;
       drag = null;
@@ -743,11 +752,11 @@ export function Preview({
           event.stopPropagation();
           const key = cell.dataset.row + ":" + cell.dataset.column;
           if (event.ctrlKey || event.metaKey) {
-            activeCell ??= key;
-            rangeEnd = key;
+            selection.activeCell ??= key;
+            selection.rangeEnd = key;
           } else {
-            activeCell = activeCell === key && !rangeEnd ? null : key;
-            rangeEnd = null;
+            selection.activeCell = selection.activeCell === key && !selection.rangeEnd ? null : key;
+            selection.rangeEnd = null;
           }
           schedule();
           return;
@@ -759,12 +768,14 @@ export function Preview({
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (additional.has(target)) additional.delete(target);
+        if (target === selected || additional.has(target)) additional.delete(target);
         else additional.add(target);
         schedule();
         return;
       }
       additional.clear();
+      selection.activeCell = null;
+      selection.rangeEnd = null;
       schedule();
 
       const parent = target.parentElement?.closest<HTMLElement>("[data-editor-id]");
@@ -791,8 +802,8 @@ export function Preview({
       if (marquee && host.hasPointerCapture(marquee.id)) host.releasePointerCapture(marquee.id);
       drag = null;
       marquee = null;
-      activeCell = null;
-      rangeEnd = null;
+      selection.activeCell = null;
+      selection.rangeEnd = null;
       additional.clear();
       suppressClick = true;
       event.preventDefault();
