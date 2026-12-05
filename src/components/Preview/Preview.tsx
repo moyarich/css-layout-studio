@@ -18,6 +18,7 @@ export type SelectedPreviewElement = {
 export type CanvasSelection = { primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null };
 
 type Props = {
+  selectionVersion?: unknown;
   canvasSelection: { current: CanvasSelection };
   onSelectionChange?: () => void;
   html: string;
@@ -266,6 +267,7 @@ function findEditorElementFromEvent(event: Event): HTMLElement | null {
 }
 
 export function Preview({
+  selectionVersion,
   canvasSelection,
   onSelectionChange,
   html,
@@ -278,8 +280,11 @@ export function Preview({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
+  const redrawRef = useRef<(() => void) | null>(null);
   const selectionRef = canvasSelection;
   const keyboardHandleRef = useRef<{ primary: EditorNodeId | null; property: string | null }>({ primary: null, property: null });
+
+  useEffect(() => { redrawRef.current?.(); }, [selectionVersion]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -693,6 +698,7 @@ export function Preview({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     };
+    redrawRef.current = schedule;
     const hover = (event: Event) => {
       hovered = findEditorElementFromEvent(event);
       schedule();
@@ -1055,6 +1061,7 @@ export function Preview({
       window.removeEventListener("resize", schedule);
       observer.disconnect();
       cancelAnimationFrame(frame);
+      redrawRef.current = null;
       overlay.remove();
     };
   }, [canvasSelection, onSelectionChange, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
