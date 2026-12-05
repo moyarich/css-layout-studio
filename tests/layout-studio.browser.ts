@@ -176,12 +176,13 @@ try {
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
   // Logical column one must be physically to the right in an RTL grid.
-  const rtlCells = await gridCells.evaluateAll(cells => cells.map(cell => ({
-    column: cell.getAttribute("data-column"),
-    left: cell.getBoundingClientRect().left,
-  })));
-  assert.ok(rtlCells.find(cell => cell.column === "1")!.left >
-    rtlCells.find(cell => cell.column === "2")!.left);
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const first = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="1"]');
+    const second = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="2"]');
+    return !!first && !!second &&
+      first.getBoundingClientRect().left > second.getBoundingClientRect().left;
+  });
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
