@@ -508,32 +508,60 @@ export function Preview({
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          style.flexWrap === "nowrap" && style.writingMode === "horizontal-tb") {
+          style.writingMode === "horizontal-tb") {
         const horizontal = style.flexDirection.startsWith("row");
+        const mainStart = (r: DOMRect) => horizontal ? r.left : r.top;
+        const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
+        const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
+        const crossEnd = (r: DOMRect) => horizontal ? r.bottom : r.right;
         const items = getLayoutItems(selected)
           .map(item => item.getBoundingClientRect())
           .filter(item => item.width > 0 && item.height > 0)
-          .sort((a, b) => horizontal ? a.left - b.left : a.top - b.top);
-        for (let i = 1; i < items.length; i++) {
-          const previous = items[i - 1], next = items[i];
-          const distance = horizontal ? next.left - previous.right : next.top - previous.bottom;
-          if (distance <= 0) continue;
-          const crossStart = horizontal ? Math.max(previous.top, next.top) : Math.max(previous.left, next.left);
-          const crossEnd = horizontal ? Math.min(previous.bottom, next.bottom) : Math.min(previous.right, next.right);
-          if (crossEnd <= crossStart) continue;
+          .sort((a, b) => crossStart(a) - crossStart(b));
+        // Group overlapping cross-axis intervals into visual flex lines.
+        const lines: DOMRect[][] = [];
+        for (const item of items) {
+          const line = style.flexWrap === "nowrap" ? lines[0] :
+            lines.find(line => line.some(other =>
+              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other)));
+          if (line) line.push(item);
+          else lines.push([item]);
+        }
+        const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string) => {
+          if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
           gap.className = "studio-flex-gap";
-          gap.dataset.property = horizontal ? "column-gap" : "row-gap";
+          gap.dataset.property = property;
           Object.assign(gap.style, {
-            left: (horizontal ? previous.right - rect.left : crossStart - rect.left) + "px",
-            top: (horizontal ? crossStart - rect.top : previous.bottom - rect.top) + "px",
-            width: (horizontal ? distance : crossEnd - crossStart) + "px",
-            height: (horizontal ? crossEnd - crossStart : distance) + "px",
+            left: ((horizontal ? main : cross) - rect.left) + "px",
+            top: ((horizontal ? cross : main) - rect.top) + "px",
+            width: (horizontal ? mainSize : crossSize) + "px",
+            height: (horizontal ? crossSize : mainSize) + "px",
           });
-          const measure = document.createElement("span");
-          measure.textContent = Math.round(distance) + " px";
-          gap.append(measure);
           outline.append(gap);
+        };
+        const mainProperty = horizontal ? "column-gap" : "row-gap";
+        const crossProperty = horizontal ? "row-gap" : "column-gap";
+        const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
+        const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
+        for (const line of lines) {
+          line.sort((a, b) => mainStart(a) - mainStart(b));
+          for (let i = 1; i < line.length; i++) {
+            const previous = line[i - 1], next = line[i];
+            const distance = mainStart(next) - mainEnd(previous);
+            const size = Math.min(mainGap, distance);
+            const start = Math.min(crossStart(previous), crossStart(next));
+            const end = Math.max(crossEnd(previous), crossEnd(next));
+            gapBand(mainEnd(previous) + (distance - size) / 2, start, size, end - start, mainProperty);
+          }
+        }
+        for (let i = 1; i < lines.length; i++) {
+          const previous = Math.max(...lines[i - 1].map(crossEnd));
+          const next = Math.min(...lines[i].map(crossStart));
+          const size = Math.min(crossGap, next - previous);
+          const start = Math.min(...lines[i - 1].map(mainStart), ...lines[i].map(mainStart));
+          const end = Math.max(...lines[i - 1].map(mainEnd), ...lines[i].map(mainEnd));
+          gapBand(start, previous + (next - previous - size) / 2, end - start, size, crossProperty);
         }
       }
       const label = document.createElement("span");
