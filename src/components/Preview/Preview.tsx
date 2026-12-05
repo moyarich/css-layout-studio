@@ -381,12 +381,14 @@ export function Preview({
       }
     };
     let frame = 0;
+    let gridNavigation: { rows: number; columns: number; vertical: boolean; reverseInline: boolean; reverseBlock: boolean; reveal: (row: number, column: number) => void } | null = null;
     const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
     if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
     let keyboardHandle = keyboardHandleRef.current.property;
     const draw = () => {
       if (!drag && !marquee) onSelectionChange?.();
       overlay.replaceChildren();
+      gridNavigation = null;
       const origin = host.getBoundingClientRect();
       if (spacingDrag) {
         const measurement = document.createElement("span");
@@ -562,9 +564,31 @@ export function Preview({
             return left + parseFloat(bounds.width) >= visible.left &&
               left <= visible.right && top + parseFloat(bounds.height) >= visible.top && top <= visible.bottom;
           };
-          const visibleInline = positions(columns, inline.offset, inline.gap).filter(track =>
+          const inlineTracks = positions(columns, inline.offset, inline.gap);
+          const blockTracks = positions(rows, block.offset, block.gap);
+          gridNavigation = {
+            rows: rows.length, columns: columns.length, vertical, reverseInline: rtl, reverseBlock,
+            reveal(row, column) {
+              const i = inlineTracks[column - 1], b = blockTracks[row - 1];
+              if (!i || !b) return;
+              const bounds = physical(i.start, b.start, i.size, b.size);
+              const viewport = host.closest(".canvas-area__scroll");
+              if (!viewport) return;
+              const element = selected.getBoundingClientRect();
+              const left = element.left + parseFloat(bounds.left);
+              const top = element.top + parseFloat(bounds.top);
+              const right = left + parseFloat(bounds.width);
+              const bottom = top + parseFloat(bounds.height);
+              const port = viewport.getBoundingClientRect();
+              viewport.scrollBy({
+                left: left < port.left ? left - port.left : right > port.right ? right - port.right : 0,
+                top: top < port.top ? top - port.top : bottom > port.bottom ? bottom - port.bottom : 0,
+              });
+            },
+          };
+          const visibleInline = inlineTracks.filter(track =>
             !large || intersects(physical(track.start, 0, track.size, blockSize)));
-          const visibleBlock = positions(rows, block.offset, block.gap).filter(track =>
+          const visibleBlock = blockTracks.filter(track =>
             !large || intersects(physical(0, track.start, inlineSize, track.size)));
           visibleBlock.forEach(({ size: height, start: y, index: row }) => {
             visibleInline.forEach(({ size: width, start: x, index: column }) => {
@@ -986,21 +1010,23 @@ export function Preview({
         if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
-          const cells = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell"));
-          if (cells.length) {
-            const keyOf = (cell: HTMLElement) => cell.dataset.row + ":" + cell.dataset.column;
-            const anchor = cells.find(cell => keyOf(cell) === selection.activeCell) ?? cells[0];
-            const current = cells.find(cell => keyOf(cell) === selection.rangeEnd) ?? anchor;
-            const bounds = current.getBoundingClientRect();
+          if (gridNavigation) {
+            const { rows, columns, vertical, reverseInline, reverseBlock, reveal } = gridNavigation;
+            const normalize = (key: string | null) => {
+              const [r, c] = (key ?? "1:1").split(":").map(Number);
+              return [Math.max(1, Math.min(rows, r || 1)), Math.max(1, Math.min(columns, c || 1))];
+            };
+            const anchor = normalize(selection.activeCell);
+            const current = normalize(selection.rangeEnd ?? selection.activeCell);
             const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
             const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-            const center = (rect: DOMRect) => horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
-            const cross = (rect: DOMRect) => horizontal ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
-            const next = cells.map(cell => ({ cell, rect: cell.getBoundingClientRect() }))
-              .filter(({ rect }) => Math.abs(cross(rect) - cross(bounds)) < 1 && sign * (center(rect) - center(bounds)) > 1)
-              .sort((a, b) => sign * (center(a.rect) - center(b.rect)))[0]?.cell;
-            selection.activeCell = keyOf(anchor);
-            selection.rangeEnd = keyOf(next ?? current);
+            const inlineAxis = horizontal !== vertical;
+            const index = inlineAxis ? 1 : 0;
+            current[index] = Math.max(1, Math.min(inlineAxis ? columns : rows,
+              current[index] + sign * ((inlineAxis ? reverseInline : reverseBlock) ? -1 : 1)));
+            selection.activeCell = anchor.join(":");
+            selection.rangeEnd = current.join(":");
+            reveal(current[0], current[1]);
             event.preventDefault();
             schedule();
             return;
