@@ -145,7 +145,7 @@ try {
   await page.locator(".editor-frame .monaco-editor").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(
-    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
+    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; direction: rtl; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
   );
   await page.waitForFunction(() =>
     document
@@ -175,6 +175,13 @@ try {
   assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
+  // Logical column one must be physically to the right in an RTL grid.
+  const rtlCells = await gridCells.evaluateAll(cells => cells.map(cell => ({
+    column: cell.getAttribute("data-column"),
+    left: cell.getBoundingClientRect().left,
+  })));
+  assert.ok(rtlCells.find(cell => cell.column === "1")!.left >
+    rtlCells.find(cell => cell.column === "2")!.left);
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
