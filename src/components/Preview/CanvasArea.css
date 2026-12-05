@@ -138,29 +138,3 @@
     0 0 14px color-mix(in srgb, var(--success) 40%, transparent);
 }
 
-/* Native controls provide a keyboard alternative to dragging spacing guides. */
-.canvas-area__spacing-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  flex: none;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: 11px;
-}
-.canvas-area__spacing-controls :is(button, select) {
-  max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-}
-.canvas-area__spacing-controls :is(button, select):focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
