@@ -661,6 +661,7 @@ export function Preview({
     let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
     let suppressClick = false;
     const down = (event: PointerEvent) => {
+      if (spacingDrag || drag || marquee || !event.isPrimary) return;
       suppressClick = false;
       if (event.button === 0) host.focus({ preventScroll: true });
       if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
@@ -738,6 +739,7 @@ export function Preview({
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !suppressClick) return;
       suppressClick = true;
       selection.activeCell = drag.anchor;
+      selection.rangeEnd = drag.anchor;
       const cell = cellAt(event);
       if (cell) selection.rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
       schedule();
@@ -750,14 +752,14 @@ export function Preview({
         schedule();
         suppressClick = true;
         if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
-        if (event.type !== "pointercancel") {
+        if (event.type === "pointerup") {
           const changes = Object.fromEntries(edit.properties.filter(item => item.value !== item.initial).map(item => [item.property, item.value + "px"]));
           if (Object.keys(changes).length) onEditProperties?.(changes);
         }
         return;
       }
       if (marquee?.id === event.pointerId) {
-        if (event.type !== "pointercancel") {
+        if (event.type === "pointerup") {
           const left = Math.min(marquee.x, event.clientX), right = Math.max(marquee.x, event.clientX);
           const top = Math.min(marquee.y, event.clientY), bottom = Math.max(marquee.y, event.clientY);
           additional.clear();
@@ -766,7 +768,7 @@ export function Preview({
               const bounds = item.getBoundingClientRect();
               return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
             });
-            matches.filter(item => !matches.some(parent => parent !== item && parent.contains(item))).forEach(item => additional.add(item));
+            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => additional.add(item));
           }
         }
         marquee = null;
@@ -776,7 +778,7 @@ export function Preview({
         return;
       }
       if (!drag || drag.id !== event.pointerId) return;
-      if (event.type === "pointercancel") {
+      if (event.type !== "pointerup") {
         selection.activeCell = drag.previous;
         selection.rangeEnd = drag.previousEnd;
       } else if (!suppressClick) {
@@ -792,6 +794,7 @@ export function Preview({
     host.addEventListener("pointermove", move);
     host.addEventListener("pointerup", finish);
     host.addEventListener("pointercancel", finish);
+    host.addEventListener("lostpointercapture", finish);
     const clickHandler = (event: Event) => {
       if (suppressClick) {
         suppressClick = false;
@@ -852,6 +855,29 @@ export function Preview({
       // Only handle shortcuts on the canvas itself, not authored inputs.
       if (event.composedPath()[0] !== host) return;
       if (event.key !== "Escape") {
+        if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !spacingDrag && !drag && !marquee &&
+            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+          const cells = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell"));
+          if (cells.length) {
+            const keyOf = (cell: HTMLElement) => cell.dataset.row + ":" + cell.dataset.column;
+            const anchor = cells.find(cell => keyOf(cell) === selection.activeCell) ?? cells[0];
+            const current = cells.find(cell => keyOf(cell) === selection.rangeEnd) ?? anchor;
+            const bounds = current.getBoundingClientRect();
+            const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+            const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+            const center = (rect: DOMRect) => horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+            const cross = (rect: DOMRect) => horizontal ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
+            const next = cells.map(cell => ({ cell, rect: cell.getBoundingClientRect() }))
+              .filter(({ rect }) => Math.abs(cross(rect) - cross(bounds)) < 1 && sign * (center(rect) - center(bounds)) > 1)
+              .sort((a, b) => sign * (center(a.rect) - center(b.rect)))[0]?.cell;
+            selection.activeCell = keyOf(anchor);
+            selection.rangeEnd = keyOf(next ?? current);
+            event.preventDefault();
+            schedule();
+            return;
+          }
+        }
         if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
@@ -912,6 +938,7 @@ export function Preview({
       host.removeEventListener("pointermove", move);
       host.removeEventListener("pointerup", finish);
       host.removeEventListener("pointercancel", finish);
+      host.removeEventListener("lostpointercapture", finish);
 
       if (spacingDrag) {
         restoreDrag(spacingDrag);
@@ -929,5 +956,5 @@ export function Preview({
     };
   }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }

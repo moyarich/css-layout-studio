@@ -188,6 +188,16 @@ try {
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
   await page.keyboard.up("Shift");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  // Physical keyboard navigation extends and contracts the range in RTL.
+  await canvasHost.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.waitForFunction(() =>
+    document.querySelector(".preview-shadow-host")?.shadowRoot
+      ?.querySelectorAll(".studio-grid-cell.is-active").length === 2);
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForFunction(() =>
+    document.querySelector(".preview-shadow-host")?.shadowRoot
+      ?.querySelectorAll(".studio-grid-cell.is-active").length === 1);
   // Secondary selections survive a theme update without replacing authored nodes.
   await gridContainer.locator(".article").click({ modifiers: ["ControlOrMeta"] });
   await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
@@ -210,6 +220,27 @@ try {
   await page.mouse.move(cornerBox.x + cornerBox.width / 2 - 20, cornerBox.y + cornerBox.height / 2 - 20);
   await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
   await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
+  // Losing pointer capture must roll back the temporary inline resize.
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await corner.waitFor({ state: "visible" });
+  const interruptedCorner = await corner.boundingBox();
+  assert.ok(interruptedCorner, "Expected a rendered resize corner after cancellation");
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2, interruptedCorner.y + interruptedCorner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 15, interruptedCorner.y + interruptedCorner.height / 2 - 15);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await canvasHost.evaluate(host => {
+    // Chromium uses pointer ID 1 for the primary mouse.
+    if (!host.hasPointerCapture(1)) throw new Error("Expected active pointer capture");
+    host.releasePointerCapture(1);
+  });
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 16, interruptedCorner.y + interruptedCorner.height / 2 - 16);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "detached" });
   await page.mouse.up();
   assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
   assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
