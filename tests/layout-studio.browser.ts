@@ -578,8 +578,24 @@ try {
   const cascadeCss = await canvasHost.locator("#preview-styles").textContent() ?? "";
   assert.match(cascadeCss, /div\.container\s*\{[^}]*width\s*:\s*290px/);
   assert.match(cascadeCss, /\.container\s*\{[^}]*width\s*:\s*200px/);
+  // Explicitly give the two grid items a usable hit area. The previous
+  // fixture allowed supporting-content's nested children to receive the click.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { width: 290px; height: 300px; display: grid; grid-template-columns: 1fr 1fr; } .article { border-top-right-radius: 8px; } .supporting-content { border-top-right-radius: 16px; padding: 20px; }");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const article = root?.querySelector(".article");
+    const supporting = root?.querySelector(".supporting-content");
+    return !!article && !!supporting &&
+      getComputedStyle(article).borderTopRightRadius === "8px" &&
+      getComputedStyle(supporting).borderTopRightRadius === "16px" &&
+      getComputedStyle(supporting).paddingLeft === "20px";
+  });
   await article.click();
-  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 2, y: 2 } });
+  await canvasHost.locator(".article.preview-selected").waitFor({ state: "attached" });
+  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 10, y: 10 } });
+  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
   await page.getByText(/Mixed values:.*border-top-right-radius/).waitFor();
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   const outlineArticle = page.locator(".markup-tree__row").filter({ hasText: "article.article" });
