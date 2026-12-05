@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
+    "test": "npm run test:registry",
     "test:registry": "tsx --test tests/preset-registry.test.ts",
     "test:browser": "tsx tests/layout-studio.browser.ts"
   },
