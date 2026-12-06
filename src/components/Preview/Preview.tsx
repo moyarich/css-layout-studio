@@ -15,7 +15,12 @@ export type SelectedPreviewElement = {
   layout: ElementLayoutInfo;
 };
 
+export type CanvasSelection = { primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null };
+
 type Props = {
+  selectionVersion?: unknown;
+  canvasSelection: { current: CanvasSelection };
+  onSelectionChange?: () => void;
   html: string;
   css: string;
   selectedId: EditorNodeId | null;
@@ -262,6 +267,9 @@ function findEditorElementFromEvent(event: Event): HTMLElement | null {
 }
 
 export function Preview({
+  selectionVersion,
+  canvasSelection,
+  onSelectionChange,
   html,
   css,
   selectedId,
@@ -272,7 +280,11 @@ export function Preview({
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const renderedHtmlRef = useRef<string | null>(null);
-  const selectionRef = useRef<{ primary: EditorNodeId | null; additional: Set<HTMLElement>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
+  const redrawRef = useRef<(() => void) | null>(null);
+  const selectionRef = canvasSelection;
+  const keyboardHandleRef = useRef<{ primary: EditorNodeId | null; property: string | null }>({ primary: null, property: null });
+
+  useEffect(() => { redrawRef.current?.(); }, [selectionVersion]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -307,9 +319,6 @@ export function Preview({
     styleElement.textContent = `${previewCss}\n${css}`;
     previewRoot.dataset.theme = theme;
     if (renderedHtmlRef.current !== html) {
-      selectionRef.current.additional.clear();
-      selectionRef.current.activeCell = null;
-      selectionRef.current.rangeEnd = null;
       previewRoot.innerHTML = html;
       renderedHtmlRef.current = html;
     }
@@ -341,7 +350,8 @@ export function Preview({
     // Draw editor chrome outside the authored document, so it never affects layout.
     const overlay = document.createElement("div");
     overlay.className = "studio-selection-overlay";
-    overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("role", "group");
+    overlay.setAttribute("aria-label", "Visual layout guides");
     shadow.append(overlay);
     let hovered: HTMLElement | null = null;
     const selection = selectionRef.current;
@@ -355,6 +365,41 @@ export function Preview({
     let marquee: { id: number; x: number; y: number; endX: number; endY: number } | null = null;
     type DragProperty = { property: string; initial: number; value: number; original: string; priority: string; direction: number; axis: "x" | "y" };
     let spacingDrag: { id: number; x: number; y: number; properties: DragProperty[] } | null = null;
+    // Ask the browser to resolve percentage and intrinsic constraints in the
+    // actual layout context. Restore the authored inline declaration exactly.
+    const resizeValue = (property: string, requested: number) => {
+      const style = getComputedStyleForElement(selected);
+      if (property.startsWith("margin-")) return requested;
+      if (!selected || !style || !["width", "height"].includes(property)) return Math.max(0, requested);
+      const pixel = (value: string, fallback: number) => /^-?\d+(?:\.\d+)?px$/.test(value) ? parseFloat(value) : fallback;
+      const min = pixel(style.getPropertyValue("min-" + property), 0);
+      const max = pixel(style.getPropertyValue("max-" + property), Infinity);
+      return Math.max(min, Math.min(max, requested));
+    };
+    const constrainedSize = (property: string, requested: number) => {
+      if (!selected || !["width", "height"].includes(property)) return requested;
+      const style = getComputedStyleForElement(selected);
+      if (!style) return requested;
+      // Flex shrink/stretch can make used dimensions differ from authored
+      // dimensions independently of constraints. Keep the requested value in
+      // those contexts rather than treating flex distribution as a constraint.
+      const parent = selected.parentElement;
+      const parentDisplay = parent ? getComputedStyle(parent).display : "";
+      if (parentDisplay.includes("flex")) return requested;
+      const min = style.getPropertyValue("min-" + property);
+      const max = style.getPropertyValue("max-" + property);
+      if (!/%|calc\(|min\(|max\(|clamp\(|content|stretch/.test(min + " " + max)) return requested;
+      const original = selected.style.getPropertyValue(property);
+      const priority = selected.style.getPropertyPriority(property);
+      try {
+        selected.style.setProperty(property, requested + "px", "important");
+        const used = getComputedStyle(selected).getPropertyValue(property);
+        return /^\d+(?:\.\d+)?px$/.test(used) ? parseFloat(used) : requested;
+      } finally {
+        if (original) selected.style.setProperty(property, original, priority);
+        else selected.style.removeProperty(property);
+      }
+    };
     const restoreDrag = (edit: NonNullable<typeof spacingDrag>) => {
       for (const item of edit.properties) {
         if (item.original) selected?.style.setProperty(item.property, item.original, item.priority);
@@ -362,12 +407,22 @@ export function Preview({
       }
     };
     let frame = 0;
+    let gridNavigation: { rows: number; columns: number; vertical: boolean; reverseInline: boolean; reverseBlock: boolean; reveal: (row: number, column: number) => void; hit: (x: number, y: number) => string | null } | null = null;
+    const handleKey = (node: HTMLElement) => node.dataset.property ?? "";
+    if (keyboardHandleRef.current.primary !== selectedId) keyboardHandleRef.current = { primary: selectedId, property: null };
+    let keyboardHandle = keyboardHandleRef.current.property;
+    let requestGuideFocus = !!keyboardHandle && document.activeElement === host;
     const draw = () => {
+      if (!drag && !marquee) onSelectionChange?.();
+      const restoreGuideFocus = requestGuideFocus || !!(shadow.activeElement && overlay.contains(shadow.activeElement));
+      requestGuideFocus = false;
       overlay.replaceChildren();
+      gridNavigation = null;
       const origin = host.getBoundingClientRect();
       if (spacingDrag) {
         const measurement = document.createElement("span");
         measurement.className = "studio-drag-measurement";
+        measurement.setAttribute("aria-hidden", "true");
         measurement.textContent = spacingDrag.properties.map(item => item.property + ": " + item.value + "px").join(" · ");
         Object.assign(measurement.style, { left: spacingDrag.x - origin.left + "px", top: spacingDrag.y - origin.top - 28 + "px" });
         overlay.append(measurement);
@@ -387,12 +442,14 @@ export function Preview({
         return node;
       };
       if (hovered && hovered !== selected) box(hovered, "is-hovered");
-      for (const item of additional) {
-        if (item !== selected && item.isConnected) box(item, "is-additional");
+      for (const id of additional) {
+        const item = previewRoot.querySelector<HTMLElement>(`[data-editor-id="${CSS.escape(id)}"]`);
+        if (item && item !== selected) box(item, "is-additional");
       }
       if (marquee) {
         const region = document.createElement("div");
         region.className = "studio-marquee";
+        region.setAttribute("aria-hidden", "true");
         Object.assign(region.style, {
           left: Math.min(marquee.x, marquee.endX) - origin.left + "px",
           top: Math.min(marquee.y, marquee.endY) - origin.top + "px",
@@ -468,8 +525,7 @@ export function Preview({
         };
         const columns = tracks(style.gridTemplateColumns);
         const rows = tracks(style.gridTemplateRows);
-        const gapX = parseFloat(style.columnGap) || 0;
-        const gapY = parseFloat(style.rowGap) || 0;
+        const resolveGap = (value: string, size: number) => value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
         const startX = selected.clientLeft + (parseFloat(style.paddingLeft) || 0);
         const startY = selected.clientTop + (parseFloat(style.paddingTop) || 0);
         // Resolve content alignment against the content box, not the border box.
@@ -491,13 +547,15 @@ export function Preview({
         };
         const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
         const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const gapX = resolveGap(style.columnGap, style.writingMode === "horizontal-tb" ? contentWidth : contentHeight);
+        const gapY = resolveGap(style.rowGap, style.writingMode === "horizontal-tb" ? contentHeight : contentWidth);
         const supported = (value: string) => /^(?:(?:safe|unsafe) )?(?:normal|start|end|flex-start|flex-end|left|right|center|stretch|space-between|space-around|space-evenly)$/.test(value);
-        if (columns.length && rows.length && columns.length * rows.length <= 400 &&
-            ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode) &&
+        if (columns.length && rows.length &&
+            ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode) &&
             supported(style.justifyContent) && supported(style.alignContent)) {
-          const rtl = style.direction === "rtl";
+          const rtl = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
           const vertical = style.writingMode !== "horizontal-tb";
-          const reverseBlock = style.writingMode === "vertical-rl";
+          const reverseBlock = style.writingMode.endsWith("-rl");
           const inlineSize = vertical ? contentHeight : contentWidth;
           const blockSize = vertical ? contentWidth : contentHeight;
           const justification = style.justifyContent.replace(/\b(left|right)$/, side =>
@@ -514,10 +572,119 @@ export function Preview({
               height: (vertical ? is : bs) + "px",
             };
           };
-          let y = block.offset;
-          rows.forEach((height, row) => {
-            let x = inline.offset;
-            columns.forEach((width, column) => {
+          // Cull offscreen tracks before creating the Cartesian product.
+          const scrollport = host.closest(".canvas-area__scroll")?.getBoundingClientRect();
+          const visible = {
+            left: Math.max(0, scrollport?.left ?? 0),
+            top: Math.max(0, scrollport?.top ?? 0),
+            right: Math.min(window.innerWidth, scrollport?.right ?? window.innerWidth),
+            bottom: Math.min(window.innerHeight, scrollport?.bottom ?? window.innerHeight),
+          };
+          const positions = (sizes: number[], offset: number, gap: number) => {
+            let start = offset;
+            return sizes.map((size, index) => {
+              const result = { start, size, index };
+              start += size + gap;
+              return result;
+            });
+          };
+          const large = columns.length * rows.length > 400;
+          const intersects = (bounds: ReturnType<typeof physical>) => {
+            const left = rect.left + parseFloat(bounds.left);
+            const top = rect.top + parseFloat(bounds.top);
+            return left + parseFloat(bounds.width) >= visible.left &&
+              left <= visible.right && top + parseFloat(bounds.height) >= visible.top && top <= visible.bottom;
+          };
+          const inlineTracks = positions(columns, inline.offset, inline.gap);
+          const blockTracks = positions(rows, block.offset, block.gap);
+          gridNavigation = {
+            rows: rows.length, columns: columns.length, vertical, reverseInline: rtl, reverseBlock,
+            hit(x, y) {
+              const current = selected.getBoundingClientRect();
+              const i = (vertical ? y - current.top - startY : x - current.left - startX);
+              const b = (vertical ? x - current.left - startX : y - current.top - startY);
+              const locate = (tracks: typeof inlineTracks, coordinate: number) => {
+                let lo = 0, hi = tracks.length - 1;
+                while (lo <= hi) {
+                  const mid = (lo + hi) >>> 1;
+                  const track = tracks[mid];
+                  if (coordinate < track.start) hi = mid - 1;
+                  else if (coordinate >= track.start + track.size) lo = mid + 1;
+                  else return mid + 1;
+                }
+                return 0;
+              };
+              const column = locate(inlineTracks, rtl ? inlineSize - i : i);
+              const row = locate(blockTracks, reverseBlock ? blockSize - b : b);
+              return row && column ? row + ":" + column : null;
+            },
+            reveal(row, column) {
+              const i = inlineTracks[column - 1], b = blockTracks[row - 1];
+              if (!i || !b) return;
+              const bounds = physical(i.start, b.start, i.size, b.size);
+              const viewport = host.closest(".canvas-area__scroll");
+              if (!viewport) return;
+              const element = selected.getBoundingClientRect();
+              const left = element.left + parseFloat(bounds.left);
+              const top = element.top + parseFloat(bounds.top);
+              const right = left + parseFloat(bounds.width);
+              const bottom = top + parseFloat(bounds.height);
+              const port = viewport.getBoundingClientRect();
+              viewport.scrollBy({
+                left: left < port.left ? left - port.left : right > port.right ? right - port.right : 0,
+                top: top < port.top ? top - port.top : bottom > port.bottom ? bottom - port.bottom : 0,
+              });
+            },
+          };
+          const visibleInline = inlineTracks.filter(track =>
+            !large || intersects(physical(track.start, 0, track.size, blockSize)));
+          const visibleBlock = blockTracks.filter(track =>
+            !large || intersects(physical(0, track.start, inlineSize, track.size)));
+          // Dense grids use axis strips rather than a Cartesian product of
+          // cell nodes. Hit testing and keyboard navigation still use all tracks.
+          if (visibleInline.length * visibleBlock.length > 1600) {
+            const stride = Math.max(1, Math.ceil((visibleInline.length + visibleBlock.length) / 800));
+            const strip = (bounds: ReturnType<typeof physical>, property: string, gap: number) => {
+              const node = document.createElement("div");
+              node.className = "studio-flex-gap";
+              node.dataset.property = property;
+              if (!gap) node.classList.add("is-zero");
+              Object.assign(node.style, bounds);
+              outline.append(node);
+            };
+            visibleInline.forEach((track, index) => {
+              if (index % stride || track.index === columns.length - 1) return;
+              if (gapX || onEditProperties) {
+                const size = gapX || 6;
+                strip(physical(track.start + track.size + (inline.gap - size) / 2, block.offset, size, Math.max(0, blockSize - block.offset)), "column-gap", gapX);
+              }
+            });
+            visibleBlock.forEach((track, index) => {
+              if (index % stride || track.index === rows.length - 1) return;
+              if (gapY || onEditProperties) {
+                const size = gapY || 6;
+                strip(physical(inline.offset, track.start + track.size + (block.gap - size) / 2, Math.max(0, inlineSize - inline.offset), size), "row-gap", gapY);
+              }
+            });
+            const anchor = selection.activeCell?.split(":").map(Number);
+            const end = selection.rangeEnd?.split(":").map(Number) ?? anchor;
+            if (anchor && end) {
+              const firstRow = blockTracks[Math.min(anchor[0], end[0]) - 1];
+              const lastRow = blockTracks[Math.max(anchor[0], end[0]) - 1];
+              const firstCol = inlineTracks[Math.min(anchor[1], end[1]) - 1];
+              const lastCol = inlineTracks[Math.max(anchor[1], end[1]) - 1];
+              if (firstRow && lastRow && firstCol && lastCol) {
+                const range = document.createElement("div");
+                range.className = "studio-grid-cell is-active studio-grid-range";
+                range.dataset.row = String(anchor[0]);
+                range.dataset.column = String(anchor[1]);
+                range.textContent = "Rows " + (firstRow.index + 1) + "–" + (lastRow.index + 1) + " · Columns " + (firstCol.index + 1) + "–" + (lastCol.index + 1);
+                Object.assign(range.style, physical(firstCol.start, firstRow.start, lastCol.start + lastCol.size - firstCol.start, lastRow.start + lastRow.size - firstRow.start));
+                outline.append(range);
+              }
+            }
+          } else visibleBlock.forEach(({ size: height, start: y, index: row }) => {
+            visibleInline.forEach(({ size: width, start: x, index: column }) => {
               const cell = document.createElement("div");
               cell.className = "studio-grid-cell";
               cell.dataset.row = String(row + 1);
@@ -552,14 +719,12 @@ export function Preview({
                 Object.assign(gap.style, physical(x, y + height + (block.gap - hitSize) / 2, width, hitSize));
                 outline.append(gap);
               }
-              x += width + inline.gap;
             });
-            y += height + block.gap;
           });
         }
       }
       if (style && ["flex", "inline-flex"].includes(style.display) &&
-          ["horizontal-tb", "vertical-rl", "vertical-lr"].includes(style.writingMode)) {
+          ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"].includes(style.writingMode)) {
         const row = style.flexDirection.startsWith("row");
         const verticalWriting = style.writingMode !== "horizontal-tb";
         const horizontal = row !== verticalWriting;
@@ -567,19 +732,43 @@ export function Preview({
         const mainEnd = (r: DOMRect) => horizontal ? r.right : r.bottom;
         const crossStart = (r: DOMRect) => horizontal ? r.top : r.left;
         const crossEnd = (r: DOMRect) => horizontal ? r.bottom : r.right;
+        // Use order-modified document order and the physical main-axis direction.
+        // A wrapped line restarts along the main axis even when cross alignment
+        // gives its items disjoint border boxes.
+        const inlineReverse = (style.direction === "rtl") !== (style.writingMode === "sideways-lr");
+        const blockReverse = style.writingMode.endsWith("-rl");
+        const mainReverse = (row ? inlineReverse : blockReverse) !== style.flexDirection.endsWith("-reverse");
         const items = getLayoutItems(selected)
-          .map(item => item.getBoundingClientRect())
-          .filter(item => item.width > 0 && item.height > 0)
-          .sort((a, b) => crossStart(a) - crossStart(b));
-        // Group overlapping cross-axis intervals into visual flex lines.
+          .map((item, index) => {
+            const bounds = item.getBoundingClientRect();
+            const computed = getComputedStyle(item);
+            const margin = (side: string) => parseFloat(computed.getPropertyValue("margin-" + side)) || 0;
+            const left = bounds.left - margin("left");
+            const top = bounds.top - margin("top");
+            const right = bounds.right + margin("right");
+            const bottom = bounds.bottom + margin("bottom");
+            return { index, order: parseInt(computed.order, 10) || 0, bounds,
+              outer: new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top)) };
+          })
+          .filter(item => item.bounds.width > 0 && item.bounds.height > 0)
+          .sort((a, b) => a.order - b.order || a.index - b.index);
         const lines: DOMRect[][] = [];
-        for (const item of items) {
-          const line = style.flexWrap === "nowrap" ? lines[0] :
-            lines.find(line => line.some(other =>
-              crossStart(item) < crossEnd(other) && crossEnd(item) > crossStart(other)));
-          if (line) line.push(item);
-          else lines.push([item]);
+        let previous: DOMRect | null = null;
+        for (const { outer } of items) {
+          // Negative margins can overlap items without creating a new line.
+          const crossOverlap = previous && crossStart(outer) < crossEnd(previous) - 1 &&
+            crossEnd(outer) > crossStart(previous) + 1;
+          const backwards = previous && (mainReverse
+            ? mainEnd(outer) > mainEnd(previous) + 1
+            : mainStart(outer) < mainStart(previous) - 1);
+          const mainOverlap = previous && mainStart(outer) < mainEnd(previous) - 1 &&
+            mainEnd(outer) > mainStart(previous) + 1;
+          const restart = previous && (backwards || (mainOverlap && !crossOverlap));
+          if (!lines.length || (style.flexWrap !== "nowrap" && restart)) lines.push([]);
+          lines[lines.length - 1].push(outer);
+          previous = outer;
         }
+        lines.sort((a, b) => Math.min(...a.map(crossStart)) - Math.min(...b.map(crossStart)));
         const gapBand = (main: number, cross: number, mainSize: number, crossSize: number, property: string, zero = false) => {
           if (mainSize <= 0 || crossSize <= 0) return;
           const gap = document.createElement("div");
@@ -596,8 +785,14 @@ export function Preview({
         };
         const mainProperty = row ? "column-gap" : "row-gap";
         const crossProperty = row ? "row-gap" : "column-gap";
-        const mainGap = parseFloat(style.getPropertyValue(mainProperty)) || 0;
-        const crossGap = parseFloat(style.getPropertyValue(crossProperty)) || 0;
+        const contentWidth = selected.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+        const contentHeight = selected.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        const resolveGap = (property: string, size: number) => {
+          const value = style.getPropertyValue(property);
+          return value.endsWith("%") ? (parseFloat(value) || 0) * size / 100 : parseFloat(value) || 0;
+        };
+        const mainGap = resolveGap(mainProperty, horizontal ? contentWidth : contentHeight);
+        const crossGap = resolveGap(crossProperty, horizontal ? contentHeight : contentWidth);
         for (const line of lines) {
           line.sort((a, b) => mainStart(a) - mainStart(b));
           for (let i = 1; i < line.length; i++) {
@@ -633,11 +828,51 @@ export function Preview({
         }
         outline.append(marker);
       }
+      // The guides themselves receive roving focus; decorative duplicates stay
+      // out of the accessibility tree. No extra property controls are added.
+      const guides = Array.from(outline.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap"));
+      const unique = new Map<string, HTMLElement>();
+      for (const guide of guides) {
+        const property = handleKey(guide);
+        if (!onEditProperties || !property || unique.has(property)) {
+          guide.setAttribute("aria-hidden", "true");
+          continue;
+        }
+        unique.set(property, guide);
+        guide.tabIndex = -1;
+        guide.setAttribute("role", "slider");
+        guide.setAttribute("aria-label", property.replaceAll("-", " ") + " visual guide");
+        guide.setAttribute("aria-orientation", /left|right|column-gap/.test(property) ? "horizontal" : "vertical");
+        const raw = style?.getPropertyValue(property).trim() ?? "";
+        const value = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
+        if (Number.isFinite(value)) {
+          guide.setAttribute("aria-valuenow", String(value));
+          guide.setAttribute("aria-valuemin", String(property.startsWith("margin-") ? Math.min(-10000, value) : 0));
+          guide.setAttribute("aria-valuemax", String(Math.max(10000, value)));
+          guide.setAttribute("aria-valuetext", value + " pixels");
+        } else {
+          guide.setAttribute("role", "button");
+          guide.setAttribute("aria-disabled", "true");
+          guide.setAttribute("aria-label", property.replaceAll("-", " ") + " visual guide, unresolved value");
+        }
+      }
+      if (keyboardHandle) {
+        const handle = unique.get(keyboardHandle);
+        if (handle) {
+          handle.classList.add("is-keyboard-active");
+          if (restoreGuideFocus) handle.focus({ preventScroll: true });
+        } else {
+          keyboardHandle = null;
+          keyboardHandleRef.current.property = null;
+          if (restoreGuideFocus) host.focus({ preventScroll: true });
+        }
+      }
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     };
+    redrawRef.current = schedule;
     const hover = (event: Event) => {
       hovered = findEditorElementFromEvent(event);
       schedule();
@@ -652,18 +887,19 @@ export function Preview({
     window.addEventListener("resize", schedule);
     schedule();
 
-    const cellAt = (event: MouseEvent) =>
-      Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
-        const bounds = node.getBoundingClientRect();
-        return event.clientX >= bounds.left && event.clientX < bounds.right &&
-          event.clientY >= bounds.top && event.clientY < bounds.bottom;
-      });
+    const cellAt = (event: MouseEvent) => gridNavigation?.hit(event.clientX, event.clientY) ?? null;
     let drag: { id: number; x: number; y: number; anchor: string; previous: string | null; previousEnd: string | null } | null = null;
     let suppressClick = false;
     const down = (event: PointerEvent) => {
       if (spacingDrag || drag || marquee || !event.isPrimary) return;
       suppressClick = false;
-      if (event.button === 0) host.focus({ preventScroll: true });
+      if (event.button === 0) {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        host.focus({ preventScroll: true });
+        schedule();
+      }
       if (event.button === 0 && !event.shiftKey && onEditProperties && selected) {
         const band = Array.from(overlay.querySelectorAll<HTMLElement>(event.altKey ? ".studio-zero-spacing, .studio-box-band, .studio-flex-gap" : ".studio-selection-corner[data-property]")).find(node => {
           const rect = node.getBoundingClientRect();
@@ -686,7 +922,7 @@ export function Preview({
             if (isGap) {
               const flex = style.display === "flex" || style.display === "inline-flex";
               const mainAxis = flex && (style.flexDirection.startsWith("row") === inline);
-              const reverse = inline ? style.direction === "rtl" : style.writingMode === "vertical-rl";
+              const reverse = inline ? (style.direction === "rtl") !== (style.writingMode === "sideways-lr") : style.writingMode.endsWith("-rl");
               direction = reverse !== (flex && (mainAxis ? style.flexDirection.endsWith("reverse") : style.flexWrap === "wrap-reverse")) ? -1 : 1;
             }
             return { property, initial, value: initial, direction, axis, original: selected.style.getPropertyValue(property), priority: selected.style.getPropertyPriority(property) };
@@ -709,7 +945,7 @@ export function Preview({
       const cell = cellAt(event);
       if (!cell) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
-        anchor: cell.dataset.row + ":" + cell.dataset.column,
+        anchor: cell,
         previous: selection.activeCell, previousEnd: selection.rangeEnd };
       event.preventDefault();
       host.setPointerCapture(event.pointerId);
@@ -723,7 +959,7 @@ export function Preview({
           const axisDelta = item.axis === "x" ? dx : dy;
           const delta = side === "left" || side === "top" ? -axisDelta : axisDelta;
           const direction = item.property.startsWith("padding") ? -1 : item.direction;
-          item.value = Math.max(0, Math.round(item.initial + direction * delta));
+          item.value = constrainedSize(item.property, resizeValue(item.property, Math.round(item.initial + direction * delta)));
           selected?.style.setProperty(item.property, item.value + "px", "important");
         }
         schedule();
@@ -741,7 +977,7 @@ export function Preview({
       selection.activeCell = drag.anchor;
       selection.rangeEnd = drag.anchor;
       const cell = cellAt(event);
-      if (cell) selection.rangeEnd = cell.dataset.row + ":" + cell.dataset.column;
+      if (cell) selection.rangeEnd = cell;
       schedule();
     };
     const finish = (event: PointerEvent) => {
@@ -768,7 +1004,7 @@ export function Preview({
               const bounds = item.getBoundingClientRect();
               return bounds.width > 0 && bounds.height > 0 && bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom;
             });
-            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => additional.add(item));
+            matches.filter(item => item !== selected && !matches.some(parent => parent !== item && parent !== selected && parent.contains(item))).forEach(item => { const id = item.getAttribute("data-editor-id") as EditorNodeId | null; if (id) additional.add(id); });
           }
         }
         marquee = null;
@@ -803,15 +1039,11 @@ export function Preview({
         return;
       }
       if (event instanceof MouseEvent && event.shiftKey && selected) {
-        const cell = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell")).find(node => {
-          const bounds = node.getBoundingClientRect();
-          return event.clientX >= bounds.left && event.clientX < bounds.right &&
-            event.clientY >= bounds.top && event.clientY < bounds.bottom;
-        });
+        const cell = cellAt(event);
         if (cell) {
           event.preventDefault();
           event.stopPropagation();
-          const key = cell.dataset.row + ":" + cell.dataset.column;
+          const key = cell;
           if (event.ctrlKey || event.metaKey) {
             selection.activeCell ??= key;
             selection.rangeEnd = key;
@@ -829,8 +1061,10 @@ export function Preview({
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (target === selected || additional.has(target)) additional.delete(target);
-        else additional.add(target);
+        const id = target.getAttribute("data-editor-id") as EditorNodeId | null;
+        if (!id) return;
+        if (target === selected || additional.has(id)) additional.delete(id);
+        else additional.add(id);
         schedule();
         return;
       }
@@ -853,26 +1087,65 @@ export function Preview({
 
     const keyHandler = (event: KeyboardEvent) => {
       // Only handle shortcuts on the canvas itself, not authored inputs.
-      if (event.composedPath()[0] !== host) return;
+      const target = event.composedPath()[0];
+      if (target !== host && !(target instanceof HTMLElement && overlay.contains(target) && target.dataset.property)) return;
+      if (event.key === "Tab") {
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        return;
+      }
       if (event.key !== "Escape") {
+        if (!spacingDrag && !drag && !marquee && selected && onEditProperties &&
+            !event.ctrlKey && !event.metaKey && !event.altKey) {
+          // Enter cycles existing visual spacing guides; arrows move the active
+          // guide. Tab remains free to leave the canvas.
+          if (event.key === "Enter") {
+            const handles = [...new Set(Array.from(overlay.querySelectorAll<HTMLElement>(".studio-box-band, .studio-zero-spacing, .studio-flex-gap"), handleKey).filter(Boolean))];
+            if (handles.length) {
+              const index = keyboardHandle ? handles.indexOf(keyboardHandle) : -1;
+              keyboardHandle = handles[(index + (event.shiftKey && index >= 0 ? handles.length - 1 : 1)) % handles.length];
+              keyboardHandleRef.current.property = keyboardHandle;
+              requestGuideFocus = true;
+              event.preventDefault();
+              schedule();
+              return;
+            }
+          }
+          if (keyboardHandle && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+            const style = getComputedStyleForElement(selected);
+            const property = keyboardHandle;
+            const raw = style?.getPropertyValue(property).trim() ?? "";
+            const initial = raw === "normal" ? 0 : /^-?\d+(?:\.\d+)?px$/.test(raw) ? parseFloat(raw) : NaN;
+            if (Number.isFinite(initial)) {
+              const step = event.shiftKey ? 10 : 1;
+              const requested = initial + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step);
+              const next = property.startsWith("margin-") ? requested : Math.max(0, requested);
+              if (next !== initial) onEditProperties({ [property]: next + "px" });
+            }
+            event.preventDefault();
+            return;
+          }
+        }
         if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !spacingDrag && !drag && !marquee &&
             ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
-          const cells = Array.from(overlay.querySelectorAll<HTMLElement>(".studio-grid-cell"));
-          if (cells.length) {
-            const keyOf = (cell: HTMLElement) => cell.dataset.row + ":" + cell.dataset.column;
-            const anchor = cells.find(cell => keyOf(cell) === selection.activeCell) ?? cells[0];
-            const current = cells.find(cell => keyOf(cell) === selection.rangeEnd) ?? anchor;
-            const bounds = current.getBoundingClientRect();
+          if (gridNavigation) {
+            const { rows, columns, vertical, reverseInline, reverseBlock, reveal } = gridNavigation;
+            const normalize = (key: string | null) => {
+              const [r, c] = (key ?? "1:1").split(":").map(Number);
+              return [Math.max(1, Math.min(rows, r || 1)), Math.max(1, Math.min(columns, c || 1))];
+            };
+            const anchor = normalize(selection.activeCell);
+            const current = normalize(selection.rangeEnd ?? selection.activeCell);
             const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
             const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-            const center = (rect: DOMRect) => horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
-            const cross = (rect: DOMRect) => horizontal ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
-            const next = cells.map(cell => ({ cell, rect: cell.getBoundingClientRect() }))
-              .filter(({ rect }) => Math.abs(cross(rect) - cross(bounds)) < 1 && sign * (center(rect) - center(bounds)) > 1)
-              .sort((a, b) => sign * (center(a.rect) - center(b.rect)))[0]?.cell;
-            selection.activeCell = keyOf(anchor);
-            selection.rangeEnd = keyOf(next ?? current);
+            const inlineAxis = horizontal !== vertical;
+            const index = inlineAxis ? 1 : 0;
+            current[index] = Math.max(1, Math.min(inlineAxis ? columns : rows,
+              current[index] + sign * ((inlineAxis ? reverseInline : reverseBlock) ? -1 : 1)));
+            selection.activeCell = anchor.join(":");
+            selection.rangeEnd = current.join(":");
+            reveal(current[0], current[1]);
             event.preventDefault();
             schedule();
             return;
@@ -908,7 +1181,17 @@ export function Preview({
         const step = event.shiftKey ? 10 : 1;
         const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
         event.preventDefault();
-        onEditProperties({ [property]: Math.max(0, initial + delta) + "px" });
+        const next = constrainedSize(property, resizeValue(property, initial + delta));
+        if (next !== initial) onEditProperties({ [property]: next + "px" });
+        return;
+      }
+      if (keyboardHandle && !spacingDrag && !drag && !marquee) {
+        host.focus({ preventScroll: true });
+        keyboardHandle = null;
+        keyboardHandleRef.current.property = null;
+        host.setAttribute("aria-label", "Layout preview canvas");
+        event.preventDefault();
+        schedule();
         return;
       }
       if (spacingDrag) {
@@ -932,6 +1215,7 @@ export function Preview({
     shadow.addEventListener("click", clickHandler);
 
     return () => {
+      host.setAttribute("aria-label", "Layout preview canvas");
       host.removeEventListener("keydown", keyHandler);
       shadow.removeEventListener("click", clickHandler);
       host.removeEventListener("pointerdown", down);
@@ -952,9 +1236,11 @@ export function Preview({
       window.removeEventListener("resize", schedule);
       observer.disconnect();
       cancelAnimationFrame(frame);
+      redrawRef.current = null;
+      if (shadow.activeElement && overlay.contains(shadow.activeElement)) host.focus({ preventScroll: true });
       overlay.remove();
     };
-  }, [html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
+  }, [canvasSelection, onSelectionChange, html, css, selectedId, theme, onSelect, onEditProperties, onSelectedElement]);
 
-  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
+  return <div ref={hostRef} className="preview-shadow-host" tabIndex={0} aria-label="Layout preview canvas" aria-keyshortcuts="Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Home End Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" />;
 }

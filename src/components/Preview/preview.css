@@ -219,3 +219,10 @@
   outline: 1px dashed var(--layout-selection);
   outline-offset: -1px;
 }
+
+/* Keyboard navigation highlights the existing visual guide, not a new control. */
+.studio-selection-overlay .is-keyboard-active {
+  outline: 2px solid var(--layout-selection);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--layout-selection) 30%, transparent);
+}
