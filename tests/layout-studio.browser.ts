@@ -175,6 +175,7 @@ try {
   assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
+  assert.equal(await gridCells.count(), 4);
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
