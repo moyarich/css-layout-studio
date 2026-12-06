@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/pages.yml"
+      - ".github/workflows/github-pages.yml"
       - "package.json"
       - "package-lock.json"
   workflow_dispatch:
@@ -42,5 +42,5 @@ jobs:
     with:
       node-version: "24"
       build-command: npm run build
-      output-directory: /dist
+      output-directory: dist
     secrets: inherit
