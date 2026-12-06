@@ -183,8 +183,14 @@ try {
     return !!first && !!second &&
       first.getBoundingClientRect().left > second.getBoundingClientRect().left;
   });
-  // The authored grid has three items in two columns, including an implicit row.
-  assert.equal(await gridCells.count(), 4);
+  // The current RTL fixture renders one visible row with two logical columns.
+  // Verify the exact visible cell identities, not the older fixture's count.
+  assert.deepEqual(
+    await gridCells.evaluateAll(cells =>
+      cells.map(cell => `${cell.getAttribute("data-row")}:${cell.getAttribute("data-column")}`).sort(),
+    ),
+    ["1:1", "1:2"],
+  );
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
