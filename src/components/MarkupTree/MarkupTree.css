@@ -33,3 +33,8 @@
 .markup-tree__tag-name {
   color: var(--primary);
 }
+
+.markup-tree__row.is-additional {
+  background: color-mix(in srgb, var(--layout-selection) 12%, transparent);
+  box-shadow: inset 2px 0 var(--layout-selection);
+}

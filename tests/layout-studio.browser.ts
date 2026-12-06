@@ -145,7 +145,7 @@ try {
   await page.locator(".editor-frame .monaco-editor").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(
-    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
+    ".container { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; direction: rtl; gap: 37px; border: 2px solid red !important; border-radius: 12px 8px / 6px 4px; border-top-right-radius: 25%; }",
   );
   await page.waitForFunction(() =>
     document
@@ -162,12 +162,12 @@ try {
   const canvasHost = page.locator(".preview-shadow-host");
   const gridContainer = canvasHost.locator(".container[data-editor-id]");
   // Select the grid itself rather than a child occupying its top-left cell.
-  await gridContainer.click({ position: { x: 4, y: 4 }, modifiers: ["Alt"] });
+  await gridContainer.locator(".article").click({ modifiers: ["Alt"] });
   await page.waitForFunction(() => {
     const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
     const grid = root?.querySelector(".container[data-editor-id]");
     const outline = root?.querySelector(".studio-selection-box.is-selected");
-    if (!grid || !outline) return false;
+    if (!grid || !outline || !grid.classList.contains("preview-selected")) return false;
     const a = grid.getBoundingClientRect();
     const b = outline.getBoundingClientRect();
     return Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
@@ -175,15 +175,140 @@ try {
   assert.equal(await canvasHost.locator("#preview-root .studio-selection-overlay").count(), 0);
   const gridCells = canvasHost.locator(".studio-grid-cell");
   await gridCells.first().waitFor({ state: "attached" });
+  // Logical column one must be physically to the right in an RTL grid.
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const first = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="1"]');
+    const second = root?.querySelector('.studio-grid-cell[data-row="1"][data-column="2"]');
+    return !!first && !!second &&
+      first.getBoundingClientRect().left > second.getBoundingClientRect().left;
+  });
+  // The authored grid has three items in two columns, including an implicit row.
   assert.equal(await gridCells.count(), 4);
   const firstCell = (await gridCells.first().boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(firstCell.x + firstCell.width / 2, firstCell.y + firstCell.height / 2);
   await page.keyboard.up("Shift");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  // Physical keyboard navigation extends and contracts the range in RTL.
+  await canvasHost.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.waitForFunction(() =>
+    document.querySelector(".preview-shadow-host")?.shadowRoot
+      ?.querySelectorAll(".studio-grid-cell.is-active").length === 2);
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForFunction(() =>
+    document.querySelector(".preview-shadow-host")?.shadowRoot
+      ?.querySelectorAll(".studio-grid-cell.is-active").length === 1);
+  // Secondary selections survive a theme update without replacing authored nodes.
+  await gridContainer.locator(".article").click({ modifiers: ["ControlOrMeta"] });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
+  await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "attached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
   await canvasHost.focus();
   await page.keyboard.press("Escape");
   await canvasHost.locator(".studio-grid-cell.is-active").first().waitFor({ state: "detached" });
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "detached" });
+
+  // Cancel a two-axis resize without modifying authored CSS.
+  const corner = canvasHost.locator(".studio-selection-box.is-selected .studio-selection-corner.br");
+  const cornerBox = (await corner.boundingBox())!;
+  const originalStyle = await gridContainer.evaluate(el => el.getAttribute("style"));
+  const originalCss = await canvasHost.locator("#preview-styles").textContent();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cornerBox.x + cornerBox.width / 2 - 20, cornerBox.y + cornerBox.height / 2 - 20);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
+  // Losing pointer capture must roll back the temporary inline resize.
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await corner.waitFor({ state: "visible" });
+  const interruptedCorner = await corner.boundingBox();
+  assert.ok(interruptedCorner, "Expected a rendered resize corner after cancellation");
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2, interruptedCorner.y + interruptedCorner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 15, interruptedCorner.y + interruptedCorner.height / 2 - 15);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "attached" });
+  await canvasHost.evaluate(host => {
+    // Chromium uses pointer ID 1 for the primary mouse.
+    if (!host.hasPointerCapture(1)) throw new Error("Expected active pointer capture");
+    host.releasePointerCapture(1);
+  });
+  await page.mouse.move(interruptedCorner.x + interruptedCorner.width / 2 - 16, interruptedCorner.y + interruptedCorner.height / 2 - 16);
+  await canvasHost.locator(".studio-drag-measurement").waitFor({ state: "detached" });
+  await page.mouse.up();
+  assert.equal(await gridContainer.evaluate(el => el.getAttribute("style") || ""), originalStyle || "");
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), originalCss);
+
+  // Keyboard resizing commits authored CSS using the same editor pipeline.
+  await canvasHost.focus();
+  const widthBeforeKeyboard = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
+  await page.keyboard.press("Alt+Shift+ArrowLeft");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard - 10);
+  await canvasHost.focus();
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(expected => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, widthBeforeKeyboard);
+
+  // Keyboard manipulation targets existing visual guides, not property inputs.
+  await canvasHost.focus();
+  await page.keyboard.press("Enter");
+  const activeGuide = canvasHost.locator(".is-keyboard-active");
+  await activeGuide.waitFor({ state: "attached" });
+  const guideProperty = await activeGuide.getAttribute("data-property");
+  assert.ok(guideProperty);
+  assert.equal(await activeGuide.getAttribute("role"), "slider");
+  assert.ok(await activeGuide.getAttribute("aria-valuenow"));
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return !!root?.activeElement?.classList.contains("is-keyboard-active");
+  });
+  const beforeSpacing = await gridContainer.evaluate((el, property) =>
+    parseFloat(getComputedStyle(el).getPropertyValue(property)), guideProperty);
+  assert.ok(Number.isFinite(beforeSpacing));
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(({ property, expected }) => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).getPropertyValue(property)) - expected) < 0.1;
+  }, { property: guideProperty, expected: beforeSpacing + 1 });
+  await activeGuide.waitFor({ state: "attached" });
+  assert.equal(await activeGuide.getAttribute("data-property"), guideProperty);
+  await page.waitForFunction(() => !!document.querySelector(".preview-shadow-host")?.shadowRoot?.activeElement?.classList.contains("is-keyboard-active"));
+  await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(({ property, expected }) => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).getPropertyValue(property)) - expected) < 0.1;
+  }, { property: guideProperty, expected: beforeSpacing });
+  await activeGuide.waitFor({ state: "attached" });
+  await page.keyboard.press("Escape");
+  await activeGuide.waitFor({ state: "detached" });
+  assert.equal(await canvasHost.evaluate(host => document.activeElement === host && !host.shadowRoot?.activeElement), true);
+
+  // Keyboard selection follows the authored hierarchy and returns to the grid.
+  await canvasHost.focus();
+  await page.keyboard.press("ArrowRight");
+  await gridContainer.locator(".article.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("ArrowLeft");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("End");
+  await gridContainer.locator(".related.preview-selected").waitFor({ state: "attached" });
+  await page.keyboard.press("Home");
+  await canvasHost.locator(".container.preview-selected").waitFor({ state: "attached" });
+
+
+
 
   await page
     .getByRole("searchbox", { name: "Search inspector properties" })
@@ -345,6 +470,65 @@ try {
   });
   await page.getByRole("button", { name: "Clear inspector search" }).click();
 
+  // Batch inspector edits must not mutate unrelated authored elements or CSS.
+  const article = canvasHost.locator(".article");
+  const supporting = canvasHost.locator(".supporting-content");
+  const aside = canvasHost.locator(".aside");
+  // Select exact authored nodes through the outline; clicking the center of
+  // a container can hit a nested child instead of the container itself.
+  const articleRow = page.locator(".markup-tree__row").filter({
+    has: page.locator(".markup-tree__tag-name").filter({ hasText: /\.article$/ }),
+  });
+  const supportingRow = page.locator(".markup-tree__row").filter({
+    has: page.locator(".markup-tree__tag-name").filter({ hasText: /\.supporting-content$/ }),
+  });
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  await articleRow.click();
+  await supportingRow.click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(await articleRow.getAttribute("aria-pressed"), "true");
+  assert.equal(await supportingRow.getAttribute("aria-pressed"), "true");
+  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
+  assert.ok(await article.getAttribute("data-editor-id"));
+  assert.ok(await supporting.getAttribute("data-editor-id"));
+  const unaffectedStyle = await aside.getAttribute("style");
+  const unchangedStylesheet = await canvasHost.locator("#preview-styles").textContent();
+  await page.getByRole("searchbox", { name: "Search inspector properties" }).fill("top-right radius");
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  const batchRadius = page.locator(".range-widget-wrapper").filter({
+    has: page.getByText("Top-right radius", { exact: true }),
+  });
+  await batchRadius.getByRole("button", { name: "Input mode" }).click();
+  await batchRadius.getByRole("menuitemradio", { name: "CSS value" }).click();
+  const batchInput = batchRadius.getByRole("textbox", { name: "Top-right radius" });
+  await batchInput.fill("19px");
+  await batchInput.blur();
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return [".article", ".supporting-content"].every(selector =>
+      (root?.querySelector(selector) as HTMLElement | null)?.style.borderTopRightRadius === "19px");
+  });
+  assert.equal(await aside.getAttribute("style"), unaffectedStyle);
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), unchangedStylesheet);
+  // Read back the common inline value before removing the batch overrides.
+  await page.waitForFunction(() => {
+    const input = Array.from(document.querySelectorAll<HTMLInputElement>(".studio-inspector input")).find(el => el.value === "19px");
+    return !!input;
+  });
+  await batchInput.fill("");
+  await batchInput.blur();
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return [".article", ".supporting-content"].every(selector => {
+      const element = root?.querySelector<HTMLElement>(selector);
+      return !!element && !element.style.borderTopRightRadius;
+    });
+  });
+  assert.equal(await aside.getAttribute("style"), unaffectedStyle);
+  assert.equal(await canvasHost.locator("#preview-styles").textContent(), unchangedStylesheet);
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   assert.equal(await page.locator(".live-card").count(), 1);
   assert.equal(await page.locator(".source-peek").count(), 0);
@@ -377,6 +561,104 @@ try {
     strFromU8(archive[paths.find((path) => path.endsWith("/styles.css"))!]),
     /37px/,
   );
+
+  // Competing selectors must not redirect a visual edit to a weaker rule.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("div.container { width: 280px; } .container { width: 200px; height: 300px; display: grid; grid-template-columns: 1fr 1fr; } .article { border-top-right-radius: 8px; } .supporting-content { border-top-right-radius: 16px; }");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && parseFloat(getComputedStyle(grid).width) === 280;
+  });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".container");
+    return !!grid && parseFloat(getComputedStyle(grid).width) === 290;
+  });
+  const cascadeCss = await canvasHost.locator("#preview-styles").textContent() ?? "";
+  assert.match(cascadeCss, /div\.container\s*\{[^}]*width\s*:\s*290px/);
+  assert.match(cascadeCss, /\.container\s*\{[^}]*width\s*:\s*200px/);
+  // Explicitly give the two grid items a usable hit area. The previous
+  // fixture allowed supporting-content's nested children to receive the click.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { width: 290px; height: 300px; display: grid; grid-template-columns: 1fr 1fr; } .article { border-top-right-radius: 8px; } .supporting-content { border-top-right-radius: 16px; padding: 20px; }");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const article = root?.querySelector(".article");
+    const supporting = root?.querySelector(".supporting-content");
+    return !!article && !!supporting &&
+      getComputedStyle(article).borderTopRightRadius === "8px" &&
+      getComputedStyle(supporting).borderTopRightRadius === "16px" &&
+      getComputedStyle(supporting).paddingLeft === "20px";
+  });
+  await article.click();
+  await canvasHost.locator(".article.preview-selected").waitFor({ state: "attached" });
+  await supporting.click({ modifiers: ["ControlOrMeta"], position: { x: 10, y: 10 } });
+  await page.locator(".inspector-selection-summary").filter({ hasText: "2 elements selected" }).waitFor();
+  await page.getByText(/Mixed values:.*border-top-right-radius/).waitFor();
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  const outlineArticle = page.locator(".markup-tree__row").filter({ hasText: "article.article" });
+  const outlineSupporting = page.locator(".markup-tree__row").filter({ hasText: "div.supporting-content" });
+  await outlineArticle.waitFor();
+  assert.equal(await outlineArticle.getAttribute("aria-pressed"), "true");
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "true");
+  await outlineSupporting.click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "false");
+  await outlineSupporting.click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(await outlineSupporting.getAttribute("aria-pressed"), "true");
+  await page.getByRole("tab", { name: "Playground", exact: true }).click();
+  await canvasHost.locator(".studio-selection-box.is-additional").waitFor({ state: "attached" });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+
+  // Exercise a dense grid without creating thousands of individual cell nodes.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { display: grid; width: 300px; height: 300px; grid-template: repeat(60, 5px) / repeat(60, 5px); gap: 0; direction: ltr; }");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const grid = root?.querySelector(".container");
+    return !!grid && getComputedStyle(grid).gridTemplateColumns.split(" ").length === 60;
+  });
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    return !!root?.querySelector(".container.preview-selected") &&
+      (root.querySelectorAll(".studio-flex-gap").length ?? 0) > 50 &&
+      root.querySelectorAll(".studio-grid-cell").length === 0;
+  });
+  const denseBox = (await gridContainer.boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(denseBox.x + 12.5, denseBox.y + 12.5);
+  await page.keyboard.up("Shift");
+  const denseRange = canvasHost.locator(".studio-grid-range");
+  await denseRange.waitFor({ state: "attached" });
+  assert.equal(await denseRange.getAttribute("data-row"), "3");
+  assert.equal(await denseRange.getAttribute("data-column"), "3");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector(".studio-grid-range")?.textContent?.includes("Columns 3–4"));
+  assert.ok(await canvasHost.locator(".studio-flex-gap").count() <= 800);
+  await page.keyboard.press("Escape");
+
+  // Responsive expressions remain authored expressions after visual resize.
+  await page.locator(".editor-frame .monaco-editor").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(".container { display: grid; width: calc(80% - 20px); height: 300px; max-width: 90%; grid-template-columns: 1fr 1fr; }");
+  await page.waitForFunction(() => document.querySelector(".preview-shadow-host")?.shadowRoot?.querySelector("#preview-styles")?.textContent?.includes("calc(80% - 20px)"));
+  await canvasHost.focus();
+  await page.keyboard.press("Home");
+  const responsiveWidth = await gridContainer.evaluate(el => parseFloat(getComputedStyle(el).width));
+  await page.keyboard.press("Alt+Shift+ArrowLeft");
+  await page.waitForFunction(expected => {
+    const root = document.querySelector(".preview-shadow-host")?.shadowRoot;
+    const grid = root?.querySelector(".container");
+    return !!grid && Math.abs(parseFloat(getComputedStyle(grid).width) - expected) < 1;
+  }, responsiveWidth - 10);
+  assert.match(await canvasHost.locator("#preview-styles").textContent() ?? "", /calc\(calc\(80%\s*-\s*20px\)\s*-\s*10px\)/);
 
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await page.getByRole("textbox", { name: "Search layouts" }).fill("Bento");

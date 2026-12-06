@@ -7,7 +7,7 @@ import type { Rule, StyleSheet } from "css-tree";
 import { Search, X } from "lucide-react";
 
 import type { ComputedSnapshot } from "../../editor/types";
-import { getMatchingRules, mergeExpandedDeclarations } from "../../editor/css";
+import { getMatchingRules, mergeExpandedDeclarations, parseCssSource } from "../../editor/css";
 
 import { InspectorFieldTemplate } from "./schemas/InspectorFieldTemplate";
 import { inspectorCustomFields } from "./schemas/CustomFields";
@@ -38,14 +38,16 @@ type InspectorProps = {
   cssAst: StyleSheet;
   revision: number;
   selectedElement: HTMLElement | null;
+  additionalElements?: readonly HTMLElement[];
   computed: ComputedSnapshot;
   preferredRule: Rule | null;
   layout: ElementLayoutInfo | null;
-  onChange: (rule: Rule | null, property: string, value: string) => void;
-  onReset: (rule: Rule | null, property: string) => void;
+  onChange: (rule: Rule | null, property: string, value: string, inline?: boolean) => void;
+  onReset: (rule: Rule | null, property: string, inline?: boolean) => void;
   fieldVisibility?: InspectorFieldVisibilityRule[];
 };
 
+const NO_ADDITIONAL_ELEMENTS: readonly HTMLElement[] = [];
 const NO_FIELD_VISIBILITY_RULES: InspectorFieldVisibilityRule[] = [];
 
 const INSPECTOR_CHANGE_DELAY = 2000;
@@ -54,6 +56,7 @@ export function Inspector({
   cssAst,
   revision,
   selectedElement,
+  additionalElements = NO_ADDITIONAL_ELEMENTS,
   computed,
   preferredRule,
   layout,
@@ -71,10 +74,27 @@ export function Inspector({
   const activeSelector =
     matching.find((entry) => entry.rule === activeRule)?.selector ?? "new rule";
 
-  const declarations = useMemo(
-    () => mergeExpandedDeclarations(matching.map((entry) => entry.rule)),
-    [matching],
-  );
+  const inlineRuleFor = (element: HTMLElement | null) => {
+    const inline = element?.getAttribute("style");
+    if (!inline) return null;
+    try {
+      const rule = parseCssSource("x {" + inline + "}").children.first;
+      return rule?.type === "Rule" ? rule : null;
+    } catch { return null; }
+  };
+  const inlineRule = useMemo(() => inlineRuleFor(selectedElement), [selectedElement, revision]);
+  const declarations = useMemo(() => mergeExpandedDeclarations([
+    ...matching.map(entry => entry.rule), ...(inlineRule ? [inlineRule] : []),
+  ]), [matching, inlineRule]);
+  const mixedProperties = useMemo(() => {
+    if (!additionalElements.length) return new Set<string>();
+    const others = additionalElements.map(element => {
+      const inline = inlineRuleFor(element);
+      return mergeExpandedDeclarations([...getMatchingRules(cssAst, element).map(entry => entry.rule), ...(inline ? [inline] : [])]);
+    });
+    const keys = new Set([...Object.keys(declarations), ...others.flatMap(item => Object.keys(item))]);
+    return new Set([...keys].filter(property => others.some(item => item[property]?.value !== declarations[property]?.value)));
+  }, [additionalElements, cssAst, revision, declarations]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [presetOnly, setPresetOnly] = useState(false);
@@ -154,7 +174,7 @@ export function Inspector({
   );
 
   const ruleForProperty = (property: string) =>
-    declarations[property]?.rule ?? activeRule;
+    declarations[property]?.rule === inlineRule ? null : declarations[property]?.rule ?? activeRule;
 
   const fieldEntries = useMemo(
     () => getInspectorFieldEntries(sections),
@@ -162,8 +182,8 @@ export function Inspector({
   );
 
   const canonicalFormData = useMemo(
-    () => createInspectorFormData(fieldEntries, declarations),
-    [declarations, fieldEntries],
+    () => createInspectorFormData(fieldEntries, Object.fromEntries(Object.entries(declarations).filter(([property]) => !mixedProperties.has(property)))),
+    [declarations, fieldEntries, mixedProperties],
   );
 
   // -------------------------------------------------------------------------
@@ -238,11 +258,12 @@ export function Inspector({
         }
 
         const rule = ruleForProperty(property);
+        const inline = inlineRule !== null && declarations[property]?.rule === inlineRule;
 
         if (!next.trim()) {
-          onReset(rule, property);
+          onReset(rule, property, inline);
         } else {
-          onChange(rule, property, next);
+          onChange(rule, property, next, inline);
         }
       });
     },
@@ -251,6 +272,7 @@ export function Inspector({
       canonicalFormData,
       declarations,
       fieldEntries,
+      inlineRule,
       onChange,
       onReset,
     ],
@@ -297,6 +319,7 @@ export function Inspector({
           </div>
         </div>
 
+        {mixedProperties.size > 0 && <p role="status">Mixed values: {[...mixedProperties].sort().join(", ")}</p>}
         <div className="inspector-rule">
           <span className="inspector-panel-kicker">CSS target</span>
 

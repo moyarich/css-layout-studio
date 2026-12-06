@@ -1,9 +1,12 @@
 import { Boxes } from "lucide-react";
 import type { EditorNodeId, EditorTheme } from "../../editor/types";
-import { Preview, type SelectedPreviewElement } from "./Preview";
+import { Preview, type CanvasSelection, type SelectedPreviewElement } from "./Preview";
 import "./CanvasArea.css";
 
 type CanvasAreaProps = {
+  canvasSelection: { current: CanvasSelection };
+  selectionVersion?: CanvasSelection;
+  onSelectionChange?: () => void;
   className?: string;
   html: string;
   css: string;
@@ -12,12 +15,15 @@ type CanvasAreaProps = {
   selection: SelectedPreviewElement | null;
   theme: EditorTheme;
   onSelect: (id: EditorNodeId) => void;
-  onEditProperty?: (property: string, value: string) => void;
+  onEditProperties?: (declarations: Record<string, string>) => void;
   onSelectedElement: (selection: SelectedPreviewElement | null) => void;
 };
 
 export function CanvasArea({
   className,
+  canvasSelection,
+  selectionVersion,
+  onSelectionChange,
   html,
   css,
   selectedId,
@@ -25,7 +31,7 @@ export function CanvasArea({
   selection,
   theme,
   onSelect,
-  onEditProperty,
+  onEditProperties,
   onSelectedElement,
 }: CanvasAreaProps) {
   const layout = selection?.layout;
@@ -42,8 +48,9 @@ export function CanvasArea({
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
           <span title="Alt-click an element to select its parent">Alt + click: parent</span>
+          {onEditProperties && <span title="Focus canvas, then Alt + arrows to resize; Enter cycles spacing guides, arrows adjust, Escape exits; add Shift for 10px">Alt + arrows: resize</span>}
           <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">Multi-select</span>
-          {layout?.containerKind?.includes("grid") && <span>Shift + drag: grid area</span>}
+          {layout?.containerKind?.includes("grid") && <span title="Shift + arrows also extends the grid range">Shift + drag: grid area</span>}
         </div>
         {layout?.showLayoutUi ? (
           <span
@@ -58,12 +65,15 @@ export function CanvasArea({
       <div className="canvas-area__scroll">
         <div className="canvas-area__frame">
           <Preview
+            canvasSelection={canvasSelection}
+            selectionVersion={selectionVersion}
+            onSelectionChange={onSelectionChange}
             html={html}
             css={css}
             selectedId={selectedId}
             theme={theme}
             onSelect={onSelect}
-            onEditProperty={onEditProperty}
+            onEditProperties={onEditProperties}
             onSelectedElement={onSelectedElement}
           />
         </div>

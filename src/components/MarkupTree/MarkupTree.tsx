@@ -8,11 +8,15 @@ function ElementRow({
   node,
   depth,
   selectedId,
+  additionalIds,
+  onToggleAdditional,
   onSelect,
 }: {
   node: Element;
   depth: number;
   selectedId: EditorNodeId | null;
+  additionalIds?: ReadonlySet<EditorNodeId>;
+  onToggleAdditional?: (id: EditorNodeId) => void;
   onSelect: (id: EditorNodeId) => void;
 }) {
   const id = getEditorId(node);
@@ -23,9 +27,14 @@ function ElementRow({
   return (
     <div>
       <button
-        className={`markup-tree__row ${id === selectedId ? "is-selected" : ""}`}
+        className={`markup-tree__row ${id === selectedId ? "is-selected" : id && additionalIds?.has(id) ? "is-additional" : ""}`}
+        aria-pressed={!!id && (id === selectedId || !!additionalIds?.has(id))}
         style={{ paddingLeft: 10 + depth * 14 }}
-        onClick={() => id && onSelect(id)}
+        onClick={(event) => {
+          if (!id) return;
+          if ((event.ctrlKey || event.metaKey) && onToggleAdditional) onToggleAdditional(id);
+          else onSelect(id);
+        }}
       >
         <ChevronRight
           size={13}
@@ -41,6 +50,8 @@ function ElementRow({
           node={child}
           depth={depth + 1}
           selectedId={selectedId}
+          additionalIds={additionalIds}
+          onToggleAdditional={onToggleAdditional}
           onSelect={onSelect}
         />
       ))}
@@ -51,10 +62,14 @@ function ElementRow({
 export function MarkupTree({
   root,
   selectedId,
+  additionalIds,
+  onToggleAdditional,
   onSelect,
 }: {
   root: Root;
   selectedId: EditorNodeId | null;
+  additionalIds?: ReadonlySet<EditorNodeId>;
+  onToggleAdditional?: (id: EditorNodeId) => void;
   onSelect: (id: EditorNodeId) => void;
 }) {
   const elements = root.children.filter(
@@ -68,6 +83,8 @@ export function MarkupTree({
           node={element}
           depth={0}
           selectedId={selectedId}
+          additionalIds={additionalIds}
+          onToggleAdditional={onToggleAdditional}
           onSelect={onSelect}
         />
       ))}
