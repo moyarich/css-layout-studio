@@ -32,7 +32,8 @@ function ElementRow({
         style={{ paddingLeft: 10 + depth * 14 }}
         onClick={(event) => {
           if (!id) return;
-          if ((event.ctrlKey || event.metaKey) && onToggleAdditional) onToggleAdditional(id);
+          if ((event.ctrlKey || event.metaKey) && onToggleAdditional)
+            onToggleAdditional(id);
           else onSelect(id);
         }}
       >

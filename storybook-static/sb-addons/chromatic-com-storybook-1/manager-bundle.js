@@ -9921,12 +9921,10 @@ try {
               (o(!0),
                 c &&
                   setTimeout(() => {
-                    document
-                      .getElementById(`${c}-option`)
-                      ?.scrollIntoView({
-                        behavior: "smooth",
-                        inline: "nearest",
-                      });
+                    document.getElementById(`${c}-option`)?.scrollIntoView({
+                      behavior: "smooth",
+                      inline: "nearest",
+                    });
                   }, 200));
             },
             [o],
@@ -28733,14 +28731,12 @@ try {
             popover: a.createElement(w8, { api: e }),
             onVisibleChange: (t) => {
               t &&
-                e
-                  .getChannel()
-                  ?.emit(S1, {
-                    action: "openShare",
-                    entryPoint: "toolbar",
-                    location: "SharePopup",
-                    signedIn: !!tt.getToken(),
-                  });
+                e.getChannel()?.emit(S1, {
+                  action: "openShare",
+                  entryPoint: "toolbar",
+                  location: "SharePopup",
+                  signedIn: !!tt.getToken(),
+                });
             },
           },
           a.createElement(

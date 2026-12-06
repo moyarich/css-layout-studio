@@ -1,6 +1,10 @@
 import { Boxes } from "lucide-react";
 import type { EditorNodeId, EditorTheme } from "../../editor/types";
-import { Preview, type CanvasSelection, type SelectedPreviewElement } from "./Preview";
+import {
+  Preview,
+  type CanvasSelection,
+  type SelectedPreviewElement,
+} from "./Preview";
 import "./CanvasArea.css";
 
 type CanvasAreaProps = {
@@ -47,10 +51,22 @@ export function CanvasArea({
         <div className="canvas-area__selection-crumb">
           <span>Selected</span>
           <code>{selectedLabel ?? "None"}</code>
-          <span title="Alt-click an element to select its parent">Alt + click: parent</span>
-          {onEditProperties && <span title="Focus canvas, then Alt + arrows to resize; Enter cycles spacing guides, arrows adjust, Escape exits; add Shift for 10px">Alt + arrows: resize</span>}
-          <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">Multi-select</span>
-          {layout?.containerKind?.includes("grid") && <span title="Shift + arrows also extends the grid range">Shift + drag: grid area</span>}
+          <span title="Alt-click an element to select its parent">
+            Alt + click: parent
+          </span>
+          {onEditProperties && (
+            <span title="Focus canvas, then Alt + arrows to resize; Enter cycles spacing guides, arrows adjust, Escape exits; add Shift for 10px">
+              Alt + arrows: resize
+            </span>
+          )}
+          <span title="Ctrl or Cmd + click adds elements; Alt + Shift + drag selects enclosed elements">
+            Multi-select
+          </span>
+          {layout?.containerKind?.includes("grid") && (
+            <span title="Shift + arrows also extends the grid range">
+              Shift + drag: grid area
+            </span>
+          )}
         </div>
         {layout?.showLayoutUi ? (
           <span

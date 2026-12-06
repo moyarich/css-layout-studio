@@ -31,7 +31,10 @@ import {
   BORDER_FIELDS,
   BORDER_RADIUS_FIELDS,
 } from "../components/Inspector/CSSFields";
-import type { CanvasSelection, SelectedPreviewElement } from "../components/Preview/Preview";
+import type {
+  CanvasSelection,
+  SelectedPreviewElement,
+} from "../components/Preview/Preview";
 
 const COMPUTED_PROPERTIES = [
   "display",
@@ -89,18 +92,39 @@ export function useLayoutEditor(initialPreset: PresetSource) {
   // AST. Regenerating this string from css-tree on every render minifies it and
   // can overwrite Monaco while the user is typing.
   // Shared selection survives preview remounts; IDs never retain detached DOM nodes.
-  const canvasSelection = useRef<{ primary: EditorNodeId | null; additional: Set<EditorNodeId>; activeCell: string | null; rangeEnd: string | null }>({ primary: null, additional: new Set(), activeCell: null, rangeEnd: null });
-  const [selectionSnapshot, setSelectionSnapshot] = useState<CanvasSelection>(() => ({ ...canvasSelection.current, additional: new Set() }));
+  const canvasSelection = useRef<{
+    primary: EditorNodeId | null;
+    additional: Set<EditorNodeId>;
+    activeCell: string | null;
+    rangeEnd: string | null;
+  }>({
+    primary: null,
+    additional: new Set(),
+    activeCell: null,
+    rangeEnd: null,
+  });
+  const [selectionSnapshot, setSelectionSnapshot] = useState<CanvasSelection>(
+    () => ({ ...canvasSelection.current, additional: new Set() }),
+  );
   const publishSelection = useCallback(() => {
     const next = canvasSelection.current;
-    setSelectionSnapshot(previous => previous.primary === next.primary &&
-      previous.activeCell === next.activeCell && previous.rangeEnd === next.rangeEnd &&
+    setSelectionSnapshot((previous) =>
+      previous.primary === next.primary &&
+      previous.activeCell === next.activeCell &&
+      previous.rangeEnd === next.rangeEnd &&
       previous.additional.size === next.additional.size &&
-      [...next.additional].every(id => previous.additional.has(id))
-      ? previous : { ...next, additional: new Set(next.additional) });
+      [...next.additional].every((id) => previous.additional.has(id))
+        ? previous
+        : { ...next, additional: new Set(next.additional) },
+    );
   }, []);
   const clearCanvasSelection = () => {
-    canvasSelection.current = { primary: null, additional: new Set(), activeCell: null, rangeEnd: null };
+    canvasSelection.current = {
+      primary: null,
+      additional: new Set(),
+      activeCell: null,
+      rangeEnd: null,
+    };
     publishSelection();
   };
   const [cssSource, setCssSource] = useState(initialPreset.css.trim());
@@ -160,23 +184,29 @@ export function useLayoutEditor(initialPreset: PresetSource) {
     setDocument((current) => ({ ...current, revision: current.revision + 1 }));
   }, []);
 
-  const selectNode = useCallback((id: EditorNodeId) => {
-    const current = canvasSelection.current;
-    current.primary = id;
-    current.additional.clear();
-    current.activeCell = null;
-    current.rangeEnd = null;
-    publishSelection();
-    setDocument((current) => ({ ...current, selectedNodeId: id }));
-  }, [publishSelection]);
+  const selectNode = useCallback(
+    (id: EditorNodeId) => {
+      const current = canvasSelection.current;
+      current.primary = id;
+      current.additional.clear();
+      current.activeCell = null;
+      current.rangeEnd = null;
+      publishSelection();
+      setDocument((current) => ({ ...current, selectedNodeId: id }));
+    },
+    [publishSelection],
+  );
 
-  const toggleAdditionalNode = useCallback((id: EditorNodeId) => {
-    const current = canvasSelection.current;
-    if (!current.primary || current.primary === id) return;
-    if (current.additional.has(id)) current.additional.delete(id);
-    else current.additional.add(id);
-    publishSelection();
-  }, [publishSelection]);
+  const toggleAdditionalNode = useCallback(
+    (id: EditorNodeId) => {
+      const current = canvasSelection.current;
+      if (!current.primary || current.primary === id) return;
+      if (current.additional.has(id)) current.additional.delete(id);
+      else current.additional.add(id);
+      publishSelection();
+    },
+    [publishSelection],
+  );
 
   const editDeclarations = useCallback(
     (rule: Rule | null, declarations: Record<string, string>) => {
@@ -185,9 +215,17 @@ export function useLayoutEditor(initialPreset: PresetSource) {
       for (const [property, value] of Object.entries(declarations)) {
         if (!value.trim()) continue;
         if (!targetRule) {
-          const element = findElementByEditorId(document.htmlAst, document.selectedNodeId);
+          const element = findElementByEditorId(
+            document.htmlAst,
+            document.selectedNodeId,
+          );
           if (!element) return;
-          targetRule = appendRuleWithDeclaration(document.cssAst, preferredSelector(element), property, value);
+          targetRule = appendRuleWithDeclaration(
+            document.cssAst,
+            preferredSelector(element),
+            property,
+            value,
+          );
         } else {
           setDeclaration(targetRule, property, value);
         }
@@ -209,34 +247,47 @@ export function useLayoutEditor(initialPreset: PresetSource) {
 
   // Batch edits are element-scoped inline declarations, not modifications to
   // potentially shared stylesheet selectors. Editor IDs remain metadata only.
-  const editSelectedElements = useCallback((property: string, value: string | null, primaryOnly = false) => {
-    const selection = canvasSelection.current;
-    if (!selection.primary || selection.primary !== document.selectedNodeId || (!primaryOnly && !selection.additional.size)) return;
-    const ids = primaryOnly ? [selection.primary] : [selection.primary, ...selection.additional];
-    const updates = ids.flatMap(id => {
-      const element = findElementByEditorId(document.htmlAst, id);
-      if (!element) return [];
-      const original = typeof element.properties.style === "string" ? element.properties.style : "";
-      const declarations = parseDeclarationList(original);
-      const effective = resolveDeclarations(declarations);
-      if (value === null && !effective[property]) return [];
-      // Use the existing shorthand-aware declaration editing pipeline.
-      const temporary = parseCssSource("x {" + original + "}");
-      const rule = temporary.children.first;
-      if (!rule || rule.type !== "Rule") return [];
-      if (value === null) removeDeclaration(rule, property);
-      else setDeclaration(rule, property, value);
-      const next = generateCss(temporary).slice(2, -1);
-      return [{ element, next, original }];
-    });
-    if (!updates.some(update => update.next !== update.original)) return;
-    for (const { element, next } of updates) {
-      if (next) element.properties.style = next;
-      else delete element.properties.style;
-    }
-    setSourceError(null);
-    bump();
-  }, [bump, document.htmlAst, document.selectedNodeId]);
+  const editSelectedElements = useCallback(
+    (property: string, value: string | null, primaryOnly = false) => {
+      const selection = canvasSelection.current;
+      if (
+        !selection.primary ||
+        selection.primary !== document.selectedNodeId ||
+        (!primaryOnly && !selection.additional.size)
+      )
+        return;
+      const ids = primaryOnly
+        ? [selection.primary]
+        : [selection.primary, ...selection.additional];
+      const updates = ids.flatMap((id) => {
+        const element = findElementByEditorId(document.htmlAst, id);
+        if (!element) return [];
+        const original =
+          typeof element.properties.style === "string"
+            ? element.properties.style
+            : "";
+        const declarations = parseDeclarationList(original);
+        const effective = resolveDeclarations(declarations);
+        if (value === null && !effective[property]) return [];
+        // Use the existing shorthand-aware declaration editing pipeline.
+        const temporary = parseCssSource("x {" + original + "}");
+        const rule = temporary.children.first;
+        if (!rule || rule.type !== "Rule") return [];
+        if (value === null) removeDeclaration(rule, property);
+        else setDeclaration(rule, property, value);
+        const next = generateCss(temporary).slice(2, -1);
+        return [{ element, next, original }];
+      });
+      if (!updates.some((update) => update.next !== update.original)) return;
+      for (const { element, next } of updates) {
+        if (next) element.properties.style = next;
+        else delete element.properties.style;
+      }
+      setSourceError(null);
+      bump();
+    },
+    [bump, document.htmlAst, document.selectedNodeId],
+  );
 
   const resetDeclaration = useCallback(
     (rule: Rule | null, property: string) => {

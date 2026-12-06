@@ -59,30 +59,51 @@ export function selectorSpecificity(selector: csstree.CssNode): Specificity {
   const specificity = (node: Node): Specificity => {
     const children = node.children?.toArray() ?? [];
     const sum = (values: Specificity[]): Specificity =>
-      values.reduce<Specificity>((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]);
+      values.reduce<Specificity>(
+        (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+        [0, 0, 0],
+      );
     const maximum = (values: Specificity[]): Specificity =>
-      values.reduce<Specificity>((a, b) => compareSpecificity(a, b) >= 0 ? a : b, [0, 0, 0]);
+      values.reduce<Specificity>(
+        (a, b) => (compareSpecificity(a, b) >= 0 ? a : b),
+        [0, 0, 0],
+      );
     switch (node.type) {
-      case "IdSelector": return [1, 0, 0];
+      case "IdSelector":
+        return [1, 0, 0];
       case "ClassSelector":
-      case "AttributeSelector": return [0, 1, 0];
-      case "TypeSelector": return node.name?.split("|").at(-1) === "*" ? [0, 0, 0] : [0, 0, 1];
-      case "PseudoElementSelector": return [0, 0, 1];
+      case "AttributeSelector":
+        return [0, 1, 0];
+      case "TypeSelector":
+        return node.name?.split("|").at(-1) === "*" ? [0, 0, 0] : [0, 0, 1];
+      case "PseudoElementSelector":
+        return [0, 0, 1];
       case "PseudoClassSelector": {
         const name = node.name?.toLowerCase();
         if (name === "where") return [0, 0, 0];
-        if (name === "is" || name === "not" || name === "has") return maximum(children.map(specificity));
-        if (name === "nth-child" || name === "nth-last-child") return sum([[0, 1, 0], ...children.map(specificity)]);
-        if (name === "before" || name === "after" || name === "first-line" || name === "first-letter") return [0, 0, 1];
+        if (name === "is" || name === "not" || name === "has")
+          return maximum(children.map(specificity));
+        if (name === "nth-child" || name === "nth-last-child")
+          return sum([[0, 1, 0], ...children.map(specificity)]);
+        if (
+          name === "before" ||
+          name === "after" ||
+          name === "first-line" ||
+          name === "first-letter"
+        )
+          return [0, 0, 1];
         return [0, 1, 0];
       }
-      case "SelectorList": return maximum(children.map(specificity));
+      case "SelectorList":
+        return maximum(children.map(specificity));
       case "Nth": {
         const of = (node as Node & { selector?: Node | null }).selector;
         return of ? specificity(of) : [0, 0, 0];
       }
-      case "Selector": return sum(children.map(specificity));
-      default: return [0, 0, 0];
+      case "Selector":
+        return sum(children.map(specificity));
+      default:
+        return [0, 0, 0];
     }
   };
   return specificity(selector as unknown as Node);
@@ -1038,37 +1059,39 @@ export function getMatchingRules(
   // Walk only active conditional blocks. The preview lives in a shadow
   // root, so media queries use the same document viewport as authored CSS.
   const visit = (children: StyleSheet["children"] | Block["children"]) => {
-    children.forEach(node => {
+    children.forEach((node) => {
       if (node.type === "Atrule") {
         if (!node.block) return;
         const condition = node.prelude ? csstree.generate(node.prelude) : "";
         const view = element.ownerDocument.defaultView;
-        if (node.name === "media" && view?.matchMedia(condition).matches) visit(node.block.children);
-        else if (node.name === "supports" && view?.CSS.supports(condition)) visit(node.block.children);
+        if (node.name === "media" && view?.matchMedia(condition).matches)
+          visit(node.block.children);
+        else if (node.name === "supports" && view?.CSS.supports(condition))
+          visit(node.block.children);
         // Container queries, scope and layers require separate cascade context.
         return;
       }
       if (node.type !== "Rule") return;
-    const rule = node as Rule;
+      const rule = node as Rule;
 
-    if (!rule.prelude || rule.prelude.type === "Raw") {
-      return;
-    }
-
-    const selector = csstree.generate(rule.prelude);
-
-    if (rule.prelude.type !== "SelectorList") return;
-    let best: Specificity | null = null;
-    rule.prelude.children.forEach(branch => {
-      try {
-        if (!element.matches(csstree.generate(branch))) return;
-        const score = selectorSpecificity(branch);
-        if (!best || compareSpecificity(score, best) > 0) best = score;
-      } catch {
-        // Unsupported selectors are not inspector-editable.
+      if (!rule.prelude || rule.prelude.type === "Raw") {
+        return;
       }
-    });
-    if (best) rules.push({ rule, selector, specificity: best });
+
+      const selector = csstree.generate(rule.prelude);
+
+      if (rule.prelude.type !== "SelectorList") return;
+      let best: Specificity | null = null;
+      rule.prelude.children.forEach((branch) => {
+        try {
+          if (!element.matches(csstree.generate(branch))) return;
+          const score = selectorSpecificity(branch);
+          if (!best || compareSpecificity(score, best) > 0) best = score;
+        } catch {
+          // Unsupported selectors are not inspector-editable.
+        }
+      });
+      if (best) rules.push({ rule, selector, specificity: best });
     });
   };
   visit(ast.children);

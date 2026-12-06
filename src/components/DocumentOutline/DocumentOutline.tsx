@@ -8,7 +8,8 @@ export function DocumentOutline({
 }: {
   title?: string;
 }) {
-  const { document, selectNode, toggleAdditionalNode, selectionSnapshot } = useStudio();
+  const { document, selectNode, toggleAdditionalNode, selectionSnapshot } =
+    useStudio();
   return (
     <section className="outline-tree-panel">
       <div className="outline-heading">

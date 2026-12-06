@@ -81,8 +81,12 @@
 }
 
 /* Canvas selection chrome is separate from authored elements. */
-:host { position: relative; }
-[data-editor-id] { cursor: pointer; }
+:host {
+  position: relative;
+}
+[data-editor-id] {
+  cursor: pointer;
+}
 .studio-selection-overlay {
   position: absolute;
   inset: 0;
@@ -96,10 +100,21 @@
   outline-offset: -1px;
   pointer-events: none;
 }
-.studio-selection-box.is-hovered { outline-color: var(--layout-selection); }
-.studio-selection-box.is-parent { outline-style: dashed; opacity: .65; }
-.studio-selection-box.is-child { outline-style: dashed; opacity: .45; }
-.studio-selection-box.is-selected { outline-width: 2px; outline-offset: -2px; }
+.studio-selection-box.is-hovered {
+  outline-color: var(--layout-selection);
+}
+.studio-selection-box.is-parent {
+  outline-style: dashed;
+  opacity: 0.65;
+}
+.studio-selection-box.is-child {
+  outline-style: dashed;
+  opacity: 0.45;
+}
+.studio-selection-box.is-selected {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
 .studio-selection-corner {
   position: absolute;
   width: 7px;
@@ -107,10 +122,22 @@
   background: var(--card);
   border: 1px solid var(--layout-selection);
 }
-.studio-selection-corner.tl { top: -4px; left: -4px; }
-.studio-selection-corner.tr { top: -4px; right: -4px; }
-.studio-selection-corner.bl { bottom: -4px; left: -4px; }
-.studio-selection-corner.br { bottom: -4px; right: -4px; }
+.studio-selection-corner.tl {
+  top: -4px;
+  left: -4px;
+}
+.studio-selection-corner.tr {
+  top: -4px;
+  right: -4px;
+}
+.studio-selection-corner.bl {
+  bottom: -4px;
+  left: -4px;
+}
+.studio-selection-corner.br {
+  bottom: -4px;
+  right: -4px;
+}
 .studio-selection-size {
   position: absolute;
   top: calc(100% + 6px);
@@ -120,7 +147,9 @@
   border-radius: 3px;
   background: var(--layout-selection);
   color: var(--primary-foreground);
-  font: 600 11px/1.2 system-ui, sans-serif;
+  font:
+    600 11px/1.2 system-ui,
+    sans-serif;
   white-space: nowrap;
 }
 
@@ -130,19 +159,23 @@
 }
 .studio-box-band.padding {
   background: color-mix(in srgb, var(--layout-role-container) 15%, transparent);
-  outline: 1px dashed color-mix(in srgb, var(--layout-role-container) 45%, transparent);
+  outline: 1px dashed
+    color-mix(in srgb, var(--layout-role-container) 45%, transparent);
   outline-offset: -1px;
 }
 .studio-box-band.margin {
-  background: repeating-linear-gradient(135deg,
+  background: repeating-linear-gradient(
+    135deg,
     color-mix(in srgb, var(--layout-role-item) 20%, transparent) 0 2px,
-    transparent 2px 6px);
+    transparent 2px 6px
+  );
 }
 
 .studio-grid-cell {
   position: absolute;
   box-sizing: border-box;
-  border: 1px dashed color-mix(in srgb, var(--layout-selection) 65%, transparent);
+  border: 1px dashed
+    color-mix(in srgb, var(--layout-selection) 65%, transparent);
   background: color-mix(in srgb, var(--layout-selection) 4%, transparent);
   pointer-events: none;
 }
@@ -151,10 +184,13 @@
   position: absolute;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(135deg,
+  background: repeating-linear-gradient(
+    135deg,
     color-mix(in srgb, var(--layout-selection) 18%, transparent) 0 2px,
-    transparent 2px 6px);
-  outline: 1px dashed color-mix(in srgb, var(--layout-selection) 55%, transparent);
+    transparent 2px 6px
+  );
+  outline: 1px dashed
+    color-mix(in srgb, var(--layout-selection) 55%, transparent);
   outline-offset: -1px;
   pointer-events: none;
 }
@@ -163,7 +199,9 @@
   border-radius: 3px;
   background: var(--card);
   color: var(--foreground);
-  font: 600 10px/1.2 system-ui, sans-serif;
+  font:
+    600 10px/1.2 system-ui,
+    sans-serif;
   white-space: nowrap;
 }
 
@@ -173,7 +211,9 @@
   border: 2px solid var(--layout-selection);
   background: color-mix(in srgb, var(--layout-selection) 20%, transparent);
   color: var(--foreground);
-  font: 600 11px/1.2 system-ui, sans-serif;
+  font:
+    600 11px/1.2 system-ui,
+    sans-serif;
   text-align: center;
 }
 
@@ -197,11 +237,16 @@
   color: var(--primary-foreground);
   padding: 4px 7px;
   border-radius: 4px;
-  font: 600 11px/1.2 system-ui, sans-serif;
+  font:
+    600 11px/1.2 system-ui,
+    sans-serif;
   white-space: nowrap;
 }
 
-:host(:focus-visible) { outline: 2px solid var(--layout-selection); outline-offset: 3px; }
+:host(:focus-visible) {
+  outline: 2px solid var(--layout-selection);
+  outline-offset: 3px;
+}
 
 /* Zero spacing is represented by a small editor-only target, not a layout box. */
 .studio-zero-spacing {

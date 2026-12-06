@@ -1731,12 +1731,10 @@ try {
                     C((p) => {
                       if (p.size === 1) {
                         let [_] = p.values();
-                        document
-                          .getElementById(_)
-                          ?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center",
-                          });
+                        document.getElementById(_)?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "center",
+                        });
                       }
                       return p;
                     }));
@@ -1759,12 +1757,10 @@ try {
                   let Se = `${p}.${_}.${oe + 1}`;
                   (C(new Map([[`${p}.${_}`, Se]])),
                     setTimeout(() => {
-                      document
-                        .getElementById(Se)
-                        ?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "center",
-                        });
+                      document.getElementById(Se)?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "center",
+                      });
                     }, 100));
                 }
               }
